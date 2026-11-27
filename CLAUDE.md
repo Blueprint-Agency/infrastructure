@@ -13,7 +13,7 @@ Central infrastructure-as-code repo. Manages all VPS, Docker deployments, CI/CD,
 | | Teeko | Blueprint |
 |---|---|---|
 | Cloudflare account | `Teekoaitech@gmail.com` | `Askblueprintagency@gmail.com` |
-| Zones | teeko.ai | kaiteki.my, blueprintdigital.my, reservetoday.app ⚠️ |
+| Zones | **none** — teeko.ai moved to Blueprint on 2026-11-27 (old zone shows "moved"). Still holds R2 `teeko-staging`, `teeko-ehailing-staging` (public r2.dev, driver documents) and the old copies of `teeko-prod` / `teeko-waba-media` | **teeko.ai** (since 2026-11-27; nameservers jaime/lola, registrar GoDaddy), kaiteki.my, blueprintdigital.my, reservetoday.app ⚠️, aremiclinic.my, chyeclinic.com, persistencechiropractic.com, vattimalaysia.com. R2 `teeko-prod` (bucket.teeko.ai) and `teeko-waba-media` (media.teeko.ai) live here now |
 | Hostinger account | ⚠️ unknown — see below | holds bpvps1 + bpvps2 |
 | Hosts | vps1-staging, vps2-prod, vps3-prod | bpvps1, bpvps2 |
 | CI (`deploy-infra.yml`) | automated | **not** automated — deploy by hand |
@@ -194,7 +194,11 @@ Topology, registry and database choices are in `README.md`; per-app detail is `a
 Timezone: **Asia/Kuala_Lumpur**.
 
 > ⚠️ **A Cloudflare token cannot span accounts, and Traefik reads `CF_DNS_API_TOKEN`
-> process-wide.** bpvps2's token is a **Teeko** token (teeko.ai only), so DNS-01 there cannot
+> process-wide.** Since 2026-11-27 the org secret `CF_DNS_API_TOKEN` is a **Blueprint** token
+> (DNS Write + Zone Read on every zone of the Blueprint account, teeko.ai included), live on
+> vps3. bpvps1 and bpvps2 still run the old Teeko token until their traefik stack next deploys;
+> only their `traefik-bpvps*.teeko.ai` dashboards (no DNS record) depend on it. The history
+> below is from before that: bpvps2's token was a **Teeko** token (teeko.ai only), so DNS-01 there could not
 > issue for `reservetoday.app` / `kaiteki.my` / `blueprintdigital.my` — it fails with
 > `cloudflare: failed to find zone …: zone could not be found`. Adding a second DNS-01 resolver
 > does **not** help: both resolvers would read the same env var. bpvps2 therefore carries a
