@@ -32,13 +32,15 @@ services:
       - proxy
 
   # NOTE: service named 'db-site' so site-be can reach it as DB_HOST=db-site
-  # Shares .env.site-be — the website CI/CD writes both DB_* (for site-be) and
-  # POSTGRES_* (for postgres init) into that single file. No separate .env.site-db needed.
+  # Reads .env.site-db, which teeko-website's be-deploy.yml writes with POSTGRES_* beside
+  # .env.site-be. .env.site-be has no POSTGRES_*, so a fresh volume initialised from it
+  # refuses to start (no superuser password). Pinned to 18 to match the data's major
+  # version (18.2 on vps2 when the stack moved here on 2026-11-27).
   db-site:
-    image: postgres:alpine
+    image: postgres:18-alpine
     container_name: site-db
     restart: unless-stopped
-    env_file: .env.site-be
+    env_file: .env.site-db
     volumes:
       - teeko-website-db:/var/lib/postgresql
     networks:

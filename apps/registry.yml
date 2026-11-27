@@ -11,8 +11,8 @@ apps:
       production: latest
     stack: website
     vps:
-      staging: vps1-staging
-      production: vps2-prod
+      staging: vps1-staging   # gone: vps1 offline since 2026-11, staging.teeko.ai record deleted 2026-11-27
+      production: vps3-prod   # moved from vps2-prod 2026-11-27
     port: 5000
     domain:
       staging: staging.teeko.ai
@@ -27,8 +27,8 @@ apps:
       production: latest
     stack: website
     vps:
-      staging: vps1-staging
-      production: vps2-prod
+      staging: vps1-staging   # gone: vps1 offline since 2026-11, stagingapi.teeko.ai record deleted 2026-11-27
+      production: vps3-prod   # moved from vps2-prod 2026-11-27
     port: 3000
     domain:
       staging: stagingapi.teeko.ai
@@ -155,13 +155,11 @@ tools:
     image: ghcr.io/drizzle-team/gateway:latest
     stack: tools
     vps:
-      - vps1-staging          # stagingpg.teeko.ai — reaches db-site / db-n8n
-      - vps2-prod             # pg.teeko.ai        — reaches db-site
-      - vps3-prod             # pg3.teeko.ai       — reaches db-ehailing / db-booking
+      - vps3-prod             # pg3.teeko.ai       — reaches db-ehailing / db-site (website, since 2026-11-27)
+    # vps1-staging (stagingpg) and vps2-prod (pg) are retired: their DNS records were deleted on
+    # 2026-11-27. vps2's container still runs until the host expires on 2026-12-23.
     port: 4983
     domain:
-      staging: stagingpg.teeko.ai
-      production: pg.teeko.ai
       production_vps3: pg3.teeko.ai
     notes: "Self-hosted Drizzle Studio. Replaced pgAdmin on all 3 Teeko VPS. Login with
       MASTERPASS (GATEWAY_MASTERPASS secret, shared by all three), then add DB connections

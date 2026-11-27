@@ -73,9 +73,9 @@ compose` is still SSH.
 
 | Alias | Role | Specs |
 |-------|------|-------|
-| `bp-vps1-staging` | Staging | 2 vCPU / 8GB / 100GB |
-| `bp-vps2-prod` | Production | 4 vCPU / 16GB / 200GB |
-| `bp-vps3-prod` | Production | 4 vCPU / 16GB / 200GB |
+| `bp-vps1-staging` | Staging — **gone**: off the tailnet and unreachable on its public IP since ~2026-11-03, absent from the Hostinger account the Teeko hosts are shared to; its DNS records were deleted 2026-11-27 | 2 vCPU / 8GB / 100GB |
+| `bp-vps2-prod` | **Being retired** — not renewed at its 2026-12-23 expiry. teeko.ai moved to vps3 on 2026-11-27; serves nothing | 4 vCPU / 16GB / 200GB |
+| `bp-vps3-prod` | Production — **the one Teeko host kept**: teeko.ai website, ehailing, n8n + WABA database, ga4/gsc MCP | 4 vCPU / 16GB / 200GB |
 | `bp-bpvps1` | **The mail platform** (all three domains). Kaiteki — site, staging and the `blog.kaiteki.my` redirects — moved to **Vercel** on 2026-10-31; nothing Kaiteki-web runs here any more | 187.127.122.41 |
 | `bp-bpvps2` | Booking-system + its `backup` and `monitoring` stacks (the mail-port prober for bpvps1) — no mail since 2026-09-12 (#12) | 187.127.207.82 |
 
@@ -89,7 +89,7 @@ SSH key: `~/.ssh/infra_ed25519`. All hosts log in as **`deploy`**, not root — 
 
 > ⚠️ **Always use the `bp-` prefix.** The bare aliases `vps1-staging` / `vps2-prod` in `~/.ssh/config` belong to a **different client (Inquantum AI)** on a different key — operating on them by mistake hits the wrong company's servers. There is no bare `vps3-prod`.
 
-> ⚠️ **`bp-bpvps2` is NOT `bp-vps2-prod`.** One is the booking-system host; the other is live teeko.ai production. They differ by two characters. Re-read the alias before any `docker compose down`, volume removal, or `psql` write.
+> ⚠️ **`bp-bpvps2` is NOT `bp-vps2-prod`.** One is the booking-system host; the other is the retiring ex-teeko.ai host (teeko.ai is on `bp-vps3-prod` since 2026-11-27). They differ by two characters. Re-read the alias before any `docker compose down`, volume removal, or `psql` write.
 
 ## What's Running
 
@@ -161,7 +161,8 @@ Five things the compose files will not tell you — all of them "do not prune":
 
 > The `n8n` stack on VPS3 carries **three** containers, not two: `n8n-prod`, `n8n-db`, and
 > `waba-db` (service `db-waba`, `postgres:alpine`). `waba-db` is a separate database that happens to
-> live in the n8n compose, with no app container running against it — don't read it as an orphan.
+> live in the n8n compose — n8n's live WhatsApp flow writes to it (seen in `pg_stat_activity`,
+> 2026-11-27). Don't read it as an orphan.
 
 > **ga4-mcp / gsc-mcp stacks**: each is 3 containers (`*-mcp` backend, `*-gateway` OAuth 2.1 front,
 > `*-dex` IdP) and **all three are required** to serve `https://ga4.teeko.ai/mcp` and
@@ -263,8 +264,9 @@ org variable exists for a **different repo's** deploy workflow. The org holds ex
 
 | Org variable | Consumed by |
 |---|---|
-| `VPS1_TAILSCALE_HOST`, `VPS2_TAILSCALE_HOST` | `teeko-website` → `be-deploy.yml`, `fe-deploy.yml` |
-| `VPS3_TAILSCALE_HOST` | `teeko-ehailing` → `deploy-backend.yml` |
+| `VPS1_TAILSCALE_HOST` | `teeko-website` → `be-deploy.yml`, `fe-deploy.yml` (the `staging` branch — vps1 is gone, so a staging deploy fails) |
+| `VPS2_TAILSCALE_HOST` | **nothing** once teeko-website's `deploy-to-vps3` change is merged (its `main` deploys to `VPS3_TAILSCALE_HOST` since the 2026-11-27 move). Delete with vps2 at its 2026-12-23 expiry |
+| `VPS3_TAILSCALE_HOST` | `teeko-ehailing` → `deploy-backend.yml`; `teeko-website` → `be-deploy.yml`, `fe-deploy.yml` (`main`) |
 | `BPVPS1_TAILSCALE_HOST` | **nothing** since 2026-10-31 — `kaiteki-web` moved to Vercel and its deploy workflows were deleted. Verify the other repos, then delete |
 | `BPVPS2_TAILSCALE_HOST` | `booking-system` → `deploy-be.yml` |
 | `ACME_EMAIL`, `BASE_DOMAIN`, `DOCKERHUB_USERNAME` | infra + every app build |
@@ -310,7 +312,7 @@ Otherwise open: **80**, **443**. Close everything else — especially 3000, 5432
 | Host | How |
 |---|---|
 | bpvps1, bpvps2 | group 319466 rule 22 restricted to `100.64.0.0/10`, then synced (API) |
-| vps1-staging, vps2-prod, vps3-prod | hPanel — different Hostinger account, no API token |
+| vps1-staging, vps2-prod, vps3-prod | hPanel only. vps2 + vps3 are **"Shared with me"** in the Teeko Hostinger login (prod1 / prod2, KVM 4, both expiring 2026-12-23); the owning account is a third login. Hostinger's API and its MCP (`hostinger-teeko`, OAuth) see only resources the signed-in login **owns**, so they return an empty list here — checked 2026-11-27. VPS services cannot be moved between Hostinger accounts (only domains can) |
 
 Current 319466 rules: **25, 80, 443, 465, 587, 993, 995** `accept TCP` from any, plus **22**
 `accept TCP` from **`100.64.0.0/10` only** (the Tailscale CGNAT range). Rule 22 was **restricted

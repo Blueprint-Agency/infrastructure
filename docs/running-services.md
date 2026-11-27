@@ -26,24 +26,24 @@ drizzle-gateway reaches `db-site:5432` and `db-n8n:5432` in-network.
 > (`DOCKER_MIN_API_VERSION=1.24`); `MinAPIVersion` is now 1.24 and all four VPS1 domains
 > return 200. See CLAUDE.md → "Docker 29.x breaks Traefik's Docker provider".
 
-## bp-vps2-prod (`prod1`) — 4 vCPU / 16GB
+## bp-vps2-prod (`prod1`) — 4 vCPU / 16GB — being retired (expires 2026-12-23, not renewed)
 
-| Container | Image | Domain |
-|---|---|---|
-| traefik | traefik:v3.3 | traefik-vps2.teeko.ai |
-| site-fe | (local build) | teeko.ai, www.teeko.ai |
-| site-be | (local build) | api.teeko.ai |
-| site-db | postgres:alpine | — |
-| drizzle-gateway | ghcr.io/drizzle-team/gateway:latest | pg.teeko.ai |
+Serves nothing since 2026-11-27. The website stack moved to vps3-prod; its three containers
+(`site-fe`, `site-be`, `site-db`) are **stopped, not removed**, and the `teeko-website-db`
+volume holds the data as it was at the move, until the host expires. `traefik` and
+`drizzle-gateway` still run but have no DNS name: `pg.teeko.ai` and `traefik-vps2.teeko.ai`
+were deleted on 2026-11-27.
 
-drizzle-gateway reaches Postgres in-network at `db-site:5432`. Login with `MASTERPASS`
-(`GATEWAY_MASTERPASS` secret, shared with VPS3).
+## bp-vps3-prod (`prod2`) — 4 vCPU / 16GB — the one Teeko host kept
 
-## bp-vps3-prod (`prod2`) — 4 vCPU / 16GB
+Re-checked 2026-11-27 (`docker ps`, Traefik labels, `pg_stat_activity`).
 
 | Container | Image | Domain |
 |---|---|---|
 | traefik | traefik:v3.3 | traefik-vps3.teeko.ai |
+| site-fe | blueprintagency/teeko-website-fe:latest | teeko.ai, www.teeko.ai (www → teeko.ai is a Cloudflare redirect rule) |
+| site-be | blueprintagency/teeko-website-be:latest | api.teeko.ai |
+| site-db | postgres:18-alpine | — |
 | n8n-prod | n8nio/n8n:latest | n8n.teeko.ai |
 | n8n-db | postgres:alpine | — |
 | ehailing-be | blueprintagency/ehailing-be:staging | ehailingapi.teeko.ai |
@@ -63,7 +63,13 @@ drizzle-gateway reaches Postgres in-network at `db-site:5432`. Login with `MASTE
 route — the gateway proxies to them in-network and enforces OAuth Bearer; Dex is the IdP.
 Removing any one breaks that URL's auth. Nothing here is redundant.
 
-`waba-db` has no app container running against it.
+`waba-db` is **in use**: n8n (`n8n-prod`) holds a connection to its `waba_db` database (44 MB on
+2026-11-27) — the live WhatsApp flow in n8n writes there. It is not an orphan, and it is not backed up.
+
+The website stack moved here from vps2-prod on 2026-11-27 (database copied with
+`pg_dump | pg_restore` while site-be was stopped on both hosts; all 17 tables' row counts matched).
+drizzle-gateway (`pg3.teeko.ai`) can reach it in-network at `db-site:5432` once the connection
+is added in its UI.
 
 ## bp-bpvps1 (`bpvps1`) — 187.127.122.41 — refreshed 2026-09-12
 

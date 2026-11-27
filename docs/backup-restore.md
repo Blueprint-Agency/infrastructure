@@ -22,8 +22,8 @@ vps3-prod — are out of scope by decision (#4), declared as `no_backups: <reaso
 (they are in no Hostinger account we hold a token for, so nothing here can even list them).
 Unprotected there: **ehailing's production Postgres** and **the WABA database** (vps3-prod),
 **n8n's database and its encryption key** on both vps3-prod and vps1-staging — without the key,
-a restored n8n cannot decrypt a single stored credential — and **both teeko-website databases**
-(vps1-staging, vps2-prod). `check-backup-targets.py` prints that list on every run, so a clean
+a restored n8n cannot decrypt a single stored credential — and **the teeko-website database**
+(vps3-prod since 2026-11-27; vps1-staging held the staging copy). `check-backup-targets.py` prints that list on every run, so a clean
 check never reads as "everything is backed up". The only tool for those hosts is
 `scripts/backup.sh`, a same-disk volume tar, which is not a backup of a running database.
 
