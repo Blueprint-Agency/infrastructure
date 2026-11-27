@@ -51,6 +51,22 @@ apps:
     db: supabase
     notes: "Teeko e-hailing backend (Fastify + Drizzle). Built from teeko-ehailing/apps/backend, staging branch. Uses dedicated ehailing-network."
 
+  - name: teeko-waba
+    image: blueprintagency/teeko-waba
+    tags:
+      production: latest
+    stack: waba
+    vps:
+      production: vps3-prod
+    port: 3000
+    domain:
+      production: whatsapp.teeko.ai
+    db: local-postgres       # waba-app-db (its own; NOT the n8n stack's waba-db)
+    notes: "WhatsApp dashboard + bot for the Teeko number (Next.js + a tsx worker, pg-boss on the
+      same Postgres). Repo Blueprint-Agency/teeko-waba, deployed by its deploy.yml on push to main.
+      Watch-only while n8n answers the number (N8N_API_KEY set): it mirrors n8n's chats and answers
+      nobody. Media: R2 bucket teeko-waba-media (Blueprint account) at media.teeko.ai."
+
   - name: booking-be
     image: blueprintagency/booking-be
     tags:

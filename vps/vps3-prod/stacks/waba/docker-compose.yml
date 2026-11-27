@@ -1,0 +1,79 @@
+# teeko-waba: the WhatsApp dashboard and bot for the Teeko number (repo Blueprint-Agency/teeko-waba).
+# An app stack: CI here rsyncs this file; teeko-waba's deploy.yml writes .env.waba / .env.waba-db,
+# runs the migrations and does `docker compose up`.
+#
+# NOT the `waba-db` container of the n8n stack: that one holds n8n's own workflow tables and
+# n8n writes to it. This app has its own Postgres below (container waba-app-db).
+#
+# While n8n still answers the number the app runs watch-only (N8N_API_KEY set): it copies
+# n8n's chats in and answers nobody. Meta's webhook stays on n8n until cutover.
+services:
+  waba-web:
+    image: blueprintagency/teeko-waba:latest
+    container_name: waba-web
+    restart: unless-stopped
+    env_file: .env.waba
+    depends_on:
+      db-waba-app:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:3000/api/health >/dev/null || exit 1"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+    labels:
+      - "traefik.enable=true"
+      - "traefik.docker.network=proxy"
+      - "traefik.http.routers.waba-web.rule=Host(`whatsapp.${BASE_DOMAIN}`)"
+      - "traefik.http.routers.waba-web.entrypoints=websecure"
+      - "traefik.http.routers.waba-web.tls.certresolver=letsencrypt"
+      - "traefik.http.services.waba-web.loadbalancer.server.port=3000"
+    networks:
+      - proxy
+      - waba-network
+
+  waba-worker:
+    image: blueprintagency/teeko-waba:latest
+    container_name: waba-worker
+    restart: unless-stopped
+    command: ["node_modules/.bin/tsx", "src/worker/index.ts"]
+    env_file: .env.waba
+    depends_on:
+      db-waba-app:
+        condition: service_healthy
+    # proxy: reaches n8n's API in-network (N8N_API_URL=http://n8n-prod:5678) for the mirror.
+    networks:
+      - proxy
+      - waba-network
+
+  # Service name 'db-waba-app' = hostname inside waba-network.
+  # DATABASE_URL: postgres://<user>:<pass>@db-waba-app:5432/<db>
+  db-waba-app:
+    image: postgres:18-alpine   # major pinned: a floating tag would one day start new binaries on old data
+    container_name: waba-app-db
+    restart: unless-stopped
+    env_file: .env.waba-db
+    environment:
+      TZ: Asia/Kuala_Lumpur
+      PGTZ: Asia/Kuala_Lumpur
+    volumes:
+      - waba_app_pgdata:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    networks:
+      - waba-network
+
+volumes:
+  waba_app_pgdata:
+    name: waba_app_pgdata
+
+networks:
+  proxy:
+    external: true
+  waba-network:
+    name: waba-network
+    driver: bridge
