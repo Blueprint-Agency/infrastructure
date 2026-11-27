@@ -52,7 +52,7 @@ apps:
     notes: "Teeko e-hailing backend (Fastify + Drizzle). Built from teeko-ehailing/apps/backend, staging branch. Uses dedicated ehailing-network."
 
   - name: teeko-waba
-    image: blueprintagency/teeko-waba
+    image: ghcr.io/blueprint-agency/teeko-waba   # private package, not Docker Hub (private repo's source)
     tags:
       production: latest
     stack: waba

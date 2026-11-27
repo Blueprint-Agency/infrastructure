@@ -1,6 +1,8 @@
 # teeko-waba: the WhatsApp dashboard and bot for the Teeko number (repo Blueprint-Agency/teeko-waba).
 # An app stack: CI here rsyncs this file; teeko-waba's deploy.yml writes .env.waba / .env.waba-db,
-# runs the migrations and does `docker compose up`.
+# runs the migrations and does `docker compose up`. The image is a PRIVATE ghcr.io package (it
+# carries the source of a private repo): the deploy logs in with its job token to pull, then out,
+# so a hand-run `docker compose pull` here fails unless you `docker login ghcr.io` first.
 #
 # NOT the `waba-db` container of the n8n stack: that one holds n8n's own workflow tables and
 # n8n writes to it. This app has its own Postgres below (container waba-app-db).
@@ -9,7 +11,7 @@
 # n8n's chats in and answers nobody. Meta's webhook stays on n8n until cutover.
 services:
   waba-web:
-    image: blueprintagency/teeko-waba:latest
+    image: ghcr.io/blueprint-agency/teeko-waba:latest
     container_name: waba-web
     restart: unless-stopped
     env_file: .env.waba
@@ -34,7 +36,7 @@ services:
       - waba-network
 
   waba-worker:
-    image: blueprintagency/teeko-waba:latest
+    image: ghcr.io/blueprint-agency/teeko-waba:latest
     container_name: waba-worker
     restart: unless-stopped
     command: ["node_modules/.bin/tsx", "src/worker/index.ts"]

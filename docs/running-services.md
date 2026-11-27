@@ -44,8 +44,8 @@ Re-checked 2026-11-27 (`docker ps`, Traefik labels, `pg_stat_activity`).
 | site-fe | blueprintagency/teeko-website-fe:latest | teeko.ai, www.teeko.ai (www → teeko.ai is a Cloudflare redirect rule) |
 | site-be | blueprintagency/teeko-website-be:latest | api.teeko.ai |
 | site-db | postgres:18-alpine | — |
-| waba-web | blueprintagency/teeko-waba:latest | whatsapp.teeko.ai (since 2026-11-27) |
-| waba-worker | blueprintagency/teeko-waba:latest | — (AI replies, Meta refresh, n8n mirror, broadcasts) |
+| waba-web | ghcr.io/blueprint-agency/teeko-waba:latest (private) | whatsapp.teeko.ai (since 2026-11-27) |
+| waba-worker | ghcr.io/blueprint-agency/teeko-waba:latest (private) | — (AI replies, Meta refresh, n8n mirror, broadcasts) |
 | waba-app-db | postgres:18-alpine | — (the app's own database; not `waba-db`) |
 | n8n-prod | n8nio/n8n:latest | n8n.teeko.ai |
 | n8n-db | postgres:alpine | — |
