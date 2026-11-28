@@ -40,6 +40,8 @@ services:
     container_name: waba-worker
     restart: unless-stopped
     command: ["node_modules/.bin/tsx", "src/worker/index.ts"]
+    # The worker waits up to 30s for jobs in hand when stopped; compose's default is to kill it after 10s.
+    stop_grace_period: 40s
     env_file: .env.waba
     depends_on:
       db-waba-app:
