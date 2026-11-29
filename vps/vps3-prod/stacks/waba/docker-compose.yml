@@ -30,7 +30,33 @@ services:
       - "traefik.http.routers.waba-web.rule=Host(`whatsapp.${BASE_DOMAIN}`)"
       - "traefik.http.routers.waba-web.entrypoints=websecure"
       - "traefik.http.routers.waba-web.tls.certresolver=letsencrypt"
+      - "traefik.http.routers.waba-web.service=waba-web"
       - "traefik.http.services.waba-web.loadbalancer.server.port=3000"
+      # ── Cutover from n8n (2026-11-29) ─────────────────────────────────────────────
+      # TTKLIA's booking system and Meta keep calling n8n.teeko.ai; these two routers hand
+      # those calls to this app instead, so neither side changes anything. Each rule is
+      # longer than n8n's own Host(`n8n.…`) rule and carries a priority, so it wins while
+      # the n8n container is up, and still serves the host once n8n is stopped.
+      # Roll back: delete these labels and run teeko-waba's Deploy (and start n8n).
+      #
+      # 1. TTKLIA's three webhooks, same paths in this app (src/app/webhook/[...path]).
+      - "traefik.http.routers.waba-ttklia.rule=Host(`n8n.${BASE_DOMAIN}`) && (Path(`/webhook/taxi/booking-confirmation`) || Path(`/webhook/taxi/driver-confirmation`) || Path(`/webhook/bus/booking-confirmation`))"
+      - "traefik.http.routers.waba-ttklia.priority=1000"
+      - "traefik.http.routers.waba-ttklia.entrypoints=websecure"
+      - "traefik.http.routers.waba-ttklia.tls.certresolver=letsencrypt"
+      - "traefik.http.routers.waba-ttklia.service=waba-web"
+      # 2. Meta's webhook. Its subscription still names n8n's WhatsApp Trigger URL,
+      #    /webhook/<trigger id>/webhook, and is left as it is ON PURPOSE: n8n deletes the
+      #    subscription when "WABA Master Flow" is deactivated, and re-creates it only if it
+      #    differs, so an untouched subscription survives n8n being stopped or started.
+      #    The path is rewritten to this app's /webhook/meta. ($$ is a literal $ in compose.)
+      - "traefik.http.routers.waba-meta-n8n.rule=Host(`n8n.${BASE_DOMAIN}`) && PathRegexp(`^/webhook/[0-9a-fA-F-]+/webhook$$`)"
+      - "traefik.http.routers.waba-meta-n8n.priority=1000"
+      - "traefik.http.routers.waba-meta-n8n.entrypoints=websecure"
+      - "traefik.http.routers.waba-meta-n8n.tls.certresolver=letsencrypt"
+      - "traefik.http.routers.waba-meta-n8n.service=waba-web"
+      - "traefik.http.routers.waba-meta-n8n.middlewares=waba-meta-path"
+      - "traefik.http.middlewares.waba-meta-path.replacepath.path=/webhook/meta"
     networks:
       - proxy
       - waba-network
