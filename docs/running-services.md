@@ -47,8 +47,8 @@ Re-checked 2026-11-27 (`docker ps`, Traefik labels, `pg_stat_activity`).
 | waba-web | ghcr.io/blueprint-agency/teeko-waba:latest (private) | whatsapp.teeko.ai (since 2026-11-27) |
 | waba-worker | ghcr.io/blueprint-agency/teeko-waba:latest (private) | — (AI replies, Meta refresh, n8n mirror, broadcasts) |
 | waba-app-db | postgres:18-alpine | — (the app's own database; not `waba-db`) |
-| n8n-prod | n8nio/n8n:latest | n8n.teeko.ai |
-| n8n-db | postgres:alpine | — |
+| n8n-prod | n8nio/n8n:latest | **stopped 2026-11-29** (kept, not removed). n8n.teeko.ai's TTKLIA and Meta webhook paths are served by waba-web |
+| n8n-db | postgres:alpine | **stopped 2026-11-29** (kept) |
 | ehailing-be | blueprintagency/ehailing-be:staging | ehailingapi.teeko.ai |
 | ehailing-db | postgis/postgis:16-3.4-alpine | — |
 | ehailing-redis | redis:7-alpine | — |
@@ -59,15 +59,21 @@ Re-checked 2026-11-27 (`docker ps`, Traefik labels, `pg_stat_activity`).
 | gsc-gateway | ghcr.io/hyprmcp/mcp-gateway:0.4.0 | gsc.teeko.ai (priority 1) |
 | gsc-dex | ghcr.io/hyprmcp/dex:2.44.0-alpine | gsc.teeko.ai (priority 100, OAuth paths) |
 | drizzle-gateway | ghcr.io/drizzle-team/gateway:latest | pg3.teeko.ai |
-| waba-db | postgres:alpine | — |
+| waba-db | postgres:alpine | **stopped 2026-11-29** (kept) |
 
 **All 6 MCP containers are required.** `https://ga4.teeko.ai/mcp` needs ga4-mcp + ga4-gateway
 + ga4-dex; `https://gsc.teeko.ai/mcp` needs the gsc trio. The `*-mcp` backends have no public
 route — the gateway proxies to them in-network and enforces OAuth Bearer; Dex is the IdP.
 Removing any one breaks that URL's auth. Nothing here is redundant.
 
-`waba-db` is **in use**: n8n (`n8n-prod`) holds a connection to its `waba_db` database (44 MB on
-2026-11-27) — the live WhatsApp flow in n8n writes there. It is not an orphan, and it is not backed up.
+**The n8n stack is stopped since 2026-11-29** (`n8n-prod`, `n8n-db`, `waba-db`): the teeko-waba app
+took over n8n's WhatsApp and TTKLIA work that day. The containers, their volumes and
+`/root/stacks/n8n` with `.env.n8n` (n8n's encryption key) are all still on the host, and `n8n` is in
+vps3-prod's `exclude`, so CI leaves it alone. Stop, start or look at it with the "vps3 n8n stack"
+workflow (`.github/workflows/vps3-n8n.yml`); its header says why n8n is killed and never stopped
+gracefully or deactivated (Meta's webhook subscription). `waba-db` is n8n's own second database
+(`waba_db`, 44 MB on 2026-11-27, written by its WhatsApp flow); it is not an orphan, not the app's
+database (`waba-app-db`), and it is not backed up.
 
 The website stack moved here from vps2-prod on 2026-11-27 (database copied with
 `pg_dump | pg_restore` while site-be was stopped on both hosts; all 17 tables' row counts matched).

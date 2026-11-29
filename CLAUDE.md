@@ -162,7 +162,10 @@ Five things the compose files will not tell you — all of them "do not prune":
 > The `n8n` stack on VPS3 carries **three** containers, not two: `n8n-prod`, `n8n-db`, and
 > `waba-db` (service `db-waba`, `postgres:alpine`). `waba-db` is a separate database that happens to
 > live in the n8n compose — n8n's live WhatsApp flow writes to it (seen in `pg_stat_activity`,
-> 2026-11-27). Don't read it as an orphan.
+> 2026-11-27). Don't read it as an orphan. **All three are stopped since 2026-11-29** (teeko-waba
+> took over; nothing removed, `n8n` is in `exclude`). Start or stop them only with the "vps3 n8n
+> stack" workflow: never `docker stop` n8n-prod or deactivate "WABA Master Flow", which can delete
+> the Meta webhook subscription the teeko-waba app receives everything through.
 
 > **ga4-mcp / gsc-mcp stacks**: each is 3 containers (`*-mcp` backend, `*-gateway` OAuth 2.1 front,
 > `*-dex` IdP) and **all three are required** to serve `https://ga4.teeko.ai/mcp` and
