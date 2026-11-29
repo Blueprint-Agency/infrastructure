@@ -1,0 +1,89 @@
+# Stop, start or look at the n8n stack's three containers on vps3-prod: n8n-prod, n8n-db, waba-db.
+# Run it by hand from the Actions tab. Nothing is ever removed: no `compose down`, no volume, no
+# file, no folder. /root/stacks/n8n with its .env.n8n (n8n's encryption key) stays as it is.
+#
+# Why this exists: the teeko-waba app took over n8n's WhatsApp and TTKLIA work on 2026-11-29, and
+# n8n is kept only as something to go back to. `n8n` is in vps3-prod's `exclude` in vps/hosts.json,
+# so deploy-infra.yml never brings it back up.
+#
+#   stop    n8n-prod is KILLED, not stopped, on purpose. On a graceful shutdown n8n can deregister
+#           its webhook triggers, and the "WABA Master Flow" WhatsApp Trigger deregisters by
+#           deleting the Meta app's webhook subscription -- the one teeko-waba now receives every
+#           WhatsApp message and delivery status through (Traefik rewrites n8n's webhook path to
+#           the app). SIGKILL runs no shutdown code. n8n keeps its state in Postgres, so nothing
+#           is lost; the two databases are then stopped normally.
+#           A container stopped by hand stays stopped across a Docker or host restart
+#           (restart: unless-stopped).
+#   start   the two databases, then n8n. n8n comes back with every workflow active as before.
+#   status  docker ps -a for the three containers. Changes nothing.
+#
+# The connection is deploy-infra.yml's: the vps3-prod environment, the runner joins the tailnet,
+# the deploy key, deploy@ on the host.
+name: vps3 n8n stack
+
+on:
+  workflow_dispatch:
+    inputs:
+      action:
+        description: "What to do with n8n-prod, n8n-db and waba-db on vps3-prod"
+        type: choice
+        required: true
+        default: status
+        options: [status, stop, start]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: vps3-n8n
+  cancel-in-progress: false
+
+jobs:
+  n8n:
+    runs-on: ubuntu-latest
+    environment: vps3-prod
+    timeout-minutes: 10
+    steps:
+      - name: Connect to Tailscale
+        uses: tailscale/github-action@v4
+        with:
+          oauth-client-id: ${{ secrets.TS_OAUTH_CLIENT_ID }}
+          oauth-secret: ${{ secrets.TS_OAUTH_SECRET }}
+          tags: tag:ci
+          ping: ${{ vars.TAILSCALE_HOST }}
+
+      - name: Setup SSH
+        run: |
+          mkdir -p ~/.ssh
+          echo "${{ secrets.SSH_PRIVATE_KEY }}" | tr -d '\r' > ~/.ssh/id_deploy
+          chmod 600 ~/.ssh/id_deploy
+          ssh-keyscan -H "${{ vars.TAILSCALE_HOST }}" >> ~/.ssh/known_hosts 2>/dev/null || true
+
+      - name: Run
+        env:
+          ACTION: ${{ inputs.action }}
+          SSH_HOST: ${{ vars.TAILSCALE_HOST }}
+        run: |
+          SHOW="docker ps -a --filter name=^n8n-prod\$ --filter name=^n8n-db\$ --filter name=^waba-db\$ --format 'table {{.Names}}\t{{.Status}}\t{{.Image}}'"
+          # `docker inspect -f {{.State.Running}}` says whether there is anything to do, so a
+          # second run of the same action is a no-op instead of an error.
+          case "$ACTION" in
+            status) REMOTE="$SHOW" ;;
+            stop)
+              REMOTE="set -e
+                echo '--- before'; $SHOW
+                if [ \"\$(docker inspect -f '{{.State.Running}}' n8n-prod)\" = true ]; then docker kill n8n-prod; else echo 'n8n-prod is not running'; fi
+                for c in n8n-db waba-db; do
+                  if [ \"\$(docker inspect -f '{{.State.Running}}' \$c)\" = true ]; then docker stop \$c; else echo \"\$c is not running\"; fi
+                done
+                echo '--- after'; $SHOW" ;;
+            start)
+              REMOTE="set -e
+                echo '--- before'; $SHOW
+                docker start n8n-db waba-db
+                sleep 10
+                docker start n8n-prod
+                echo '--- after'; $SHOW" ;;
+            *) echo "unknown action"; exit 1 ;;
+          esac
+          ssh -n -i ~/.ssh/id_deploy -o StrictHostKeyChecking=no -o ConnectTimeout=90 "deploy@$SSH_HOST" "$REMOTE"
