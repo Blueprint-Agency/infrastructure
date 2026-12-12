@@ -29,7 +29,7 @@ Shared across both, with **no** per-account split:
 | | Single tenant |
 |---|---|
 | GitHub | one org, `Blueprint-Agency` |
-| Vercel | one team, `askblueprintagency-7138s-projects` — holds `teeko-ehailing-*` **and** `booking-system-*`, `blueprint-marketing-website`, `vatti-web`, `persistence-chiro` |
+| Vercel | one team, **Blueprint Digital** — slug `blueprintdigitalmy`, id `team_9thLIGYpROoqparbITqa1k2W` (verified 2026-12-12; the old `askblueprintagency-7138s-projects` slug 403s) — holds `teeko-ehailing-*` **and** `booking-system-*`, `blueprint-marketing-website`, `vatti-web`, `persistence-chiro`, `aremiclinic`, `milestone-chiro-website` |
 | Tailscale | one tailnet, `taild19da3.ts.net` — all 5 VPS are members |
 
 > ⚠️ The GitHub PAT can also see **`Inquantum-AI`** — a different client's org. Same hazard as the
