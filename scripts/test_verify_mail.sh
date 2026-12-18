@@ -238,7 +238,7 @@ conf_complete() (
 for conf in "$HERE"/verify-mail.d/*.conf; do
   ok "conf complete: $(basename "$conf")" 0 conf_complete "$conf"
 done
-for domain in kaiteki.my blueprintdigital.my reservetoday.app; do
+for domain in kaiteki.my blueprintdigital.my reservetoday.app gracebashan.com; do
   ok "conf exists for $domain" 0 test -f "$HERE/verify-mail.d/$domain.conf"
 done
 

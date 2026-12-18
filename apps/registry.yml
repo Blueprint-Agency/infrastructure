@@ -195,6 +195,7 @@ mail:
       - kaiteki.my            # MX mail.kaiteki.my — the same box under its older name, kept for configured IMAP clients
       - blueprintdigital.my   # MX mail.blueprintdigital.my — the canonical host, Stalwart's default hostname
       - reservetoday.app      # MX mail.blueprintdigital.my — no vanity host; SPF ~all / p=quarantine because Clerk also sends
+      - gracebashan.com       # client; mailboxes imported from cPanel 2026-12-19 (gracebashan-website#1). MX moves at its cutover (#9); website stays on cPanel
     domain:
       production: mail.blueprintdigital.my   # JMAP + self-service; mail.kaiteki.my is an alias of the same server
     db: rocksdb               # in the stalwart-data volume, /opt/stalwart/data
