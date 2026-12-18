@@ -178,6 +178,7 @@ cPanel host (mschosting `103.6.196.134`); spec `Blueprint-Agency/gracebashan-web
 |--------|------|-------|
 | TXT (DKIM) | `v1-rsa-20261218._domainkey` / `v1-ed25519-20261218._domainkey` | generated here 2026-12-19 (#6), published the same day |
 | TXT (DMARC consent) | `gracebashan.com._report._dmarc.blueprintdigital.my` | `v=DMARC1` (in the blueprintdigital.my zone) |
+| A | `webmail.gracebashan.com` | `187.127.122.41` (DNS-only), 2026-12-19 (#11); was cPanel Roundcube (proxied). Own `le-tls` router — **not** in `CERT_NAMES`, because the name went live during the registrar hold; see `../traefik/dynamic/stalwart.yml` |
 | MX / SPF / DMARC | `gracebashan.com` | **still cPanel's until the cutover (#9)**: MX `10 mail.gracebashan.com` → `103.6.196.134`. #9 sets MX `10 mail.blueprintdigital.my`, SPF `v=spf1 mx ip4:103.6.196.134 -all` (cPanel's IP stays while WordPress sends from there), DMARC `p=quarantine; rua=mailto:admin@blueprintdigital.my; fo=1`; #14 tightens to `mx -all` / `p=reject` |
 
 > The cPanel CalDAV/CardDAV records (`_caldav(s)`/`_carddav(s)._tcp` SRV + `path=/` TXT,
@@ -279,9 +280,10 @@ the request `Host` / `X-Forwarded-Host` (Traefik forwards both) and answers it a
   `CERT_NAMES` in `renew-cert.sh` for a Cloudflare zone; its own `le-tls` router for any
   other provider — "TLS" above), a folder under `./branding/`, a mount line, a
   `DOMAIN_BRANDING` entry, and a `scripts/verify-mail.d/<domain>.conf`. Never a second
-  container. Three brands so far: `blueprint`, `kaiteki`, `reservetoday` (whose lockup is
+  container. Four brands so far: `blueprint`, `kaiteki`, `reservetoday` (whose lockup is
   the booking product's `platform-mark.svg` plus outlined Manrope Bold, for the same
-  `<img>` reason as the Blueprint wordmark).
+  `<img>` reason as the Blueprint wordmark), and `gracebashan` (PNG: the client's GRACE and
+  BASHAN marks side by side, as on their splash page; no vector source exists).
 - To push a change: `docker compose up -d bulwark` on the host (see Ops for how to get files
   into the root-owned stack dir). Bulwark reads `DOMAIN_BRANDING` at startup.
 

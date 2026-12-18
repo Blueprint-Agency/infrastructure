@@ -7,6 +7,7 @@
 #   webmail.blueprintdigital.my -> Bulwark webmail (bulwark:3000)
 #   webmail.kaiteki.my          -> the same Bulwark
 #   webmail.reservetoday.app    -> the same Bulwark, on its OWN certificate (see below)
+#   webmail.gracebashan.com     -> the same Bulwark, also on its own `le-tls` certificate
 #
 # All five A records point here (187.127.122.41). Routing a name before its A record moved
 # cost nothing and removed a step from the cutover: the hosts answered the moment the
@@ -53,6 +54,7 @@ http:
           - "https://webmail.blueprintdigital.my"
           - "https://webmail.kaiteki.my"
           - "https://webmail.reservetoday.app"
+          - "https://webmail.gracebashan.com"
         accessControlAllowCredentials: true
         accessControlAllowHeaders:
           - Authorization
@@ -99,6 +101,20 @@ http:
     bulwark-reservetoday:
       entryPoints: [websecure]
       rule: "Host(`webmail.reservetoday.app`)"
+      service: bulwark
+      tls:
+        certResolver: le-tls
+    # Grace Bashan (gracebashan-website#11). Its zone IS on the Blueprint Cloudflare account,
+    # so CERT_NAMES would normally be the route — but the name went live while
+    # gracebashan.com was on registrar client hold (NXDOMAIN worldwide), and a DNS-01
+    # failure in renew-cert.sh takes the whole four-name renewal down with it. A router of
+    # its own on `le-tls` fails alone instead. NOT joined to `bulwark-reservetoday`'s rule
+    # either: Traefik asks for one certificate per router covering every name in the rule,
+    # so a name that cannot validate would block that router's renewal too. Once the hold
+    # is lifted Traefik needs a nudge to retry (touch this file, or restart traefik).
+    bulwark-gracebashan:
+      entryPoints: [websecure]
+      rule: "Host(`webmail.gracebashan.com`)"
       service: bulwark
       tls:
         certResolver: le-tls
