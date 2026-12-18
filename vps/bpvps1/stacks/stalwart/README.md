@@ -169,6 +169,22 @@ blueprintdigitalmy`; the Cloudflare zone of that name is a dead copy). Published
 > reports show Clerk passing — a hardfail here can send the booking product's magic links to
 > spam. The full reasoning and the record diffs are in `docs/tls-wildcard-constraint.md`.
 
+Zone `gracebashan.com` (`524aa9…`, Blueprint CF account) — a client domain moved off a
+cPanel host (mschosting `103.6.196.134`); spec `Blueprint-Agency/gracebashan-website#1`.
+**Only mail moves here: the website stays on cPanel** — apex, `www`, `cpanel`, `whm`, `ftp`,
+`webdisk` and the DCV/ACME TXT keep pointing at `103.6.196.134` and are not ours to change.
+
+| Record | Name | Value |
+|--------|------|-------|
+| TXT (DKIM) | `v1-rsa-20261218._domainkey` / `v1-ed25519-20261218._domainkey` | generated here 2026-12-19 (#6), published the same day |
+| TXT (DMARC consent) | `gracebashan.com._report._dmarc.blueprintdigital.my` | `v=DMARC1` (in the blueprintdigital.my zone) |
+| A | `webmail.gracebashan.com` | `187.127.122.41` (DNS-only), 2026-12-19 (#11); was cPanel Roundcube (proxied). Own `le-tls` router — **not** in `CERT_NAMES`, because the name went live during the registrar hold; see `../traefik/dynamic/stalwart.yml` |
+| MX / SPF / DMARC | `gracebashan.com` | **still cPanel's until the cutover (#9)**: MX `10 mail.gracebashan.com` → `103.6.196.134`. #9 sets MX `10 mail.blueprintdigital.my`, SPF `v=spf1 mx ip4:103.6.196.134 -all` (cPanel's IP stays while WordPress sends from there), DMARC `p=quarantine; rua=mailto:admin@blueprintdigital.my; fo=1`; #14 tightens to `mx -all` / `p=reject` |
+
+> The cPanel CalDAV/CardDAV records (`_caldav(s)`/`_carddav(s)._tcp` SRV + `path=/` TXT,
+> `cpcalendars`, `cpcontacts`) were deleted 2026-12-19 (#12): every calendar was empty and the
+> only contacts (jimmywang@, 6 cards) were copied to Stalwart.
+
 PTR (Hostinger hPanel, manual — no API token for this account): `187.127.122.41` should
 read **`mail.blueprintdigital.my`**, the name Stalwart announces at SMTP greeting time
 (FCrDNS / deliverability). ⚠️ **Still `mail.kaiteki.my` as of the #9 cutover** — the hPanel
@@ -264,9 +280,10 @@ the request `Host` / `X-Forwarded-Host` (Traefik forwards both) and answers it a
   `CERT_NAMES` in `renew-cert.sh` for a Cloudflare zone; its own `le-tls` router for any
   other provider — "TLS" above), a folder under `./branding/`, a mount line, a
   `DOMAIN_BRANDING` entry, and a `scripts/verify-mail.d/<domain>.conf`. Never a second
-  container. Three brands so far: `blueprint`, `kaiteki`, `reservetoday` (whose lockup is
+  container. Four brands so far: `blueprint`, `kaiteki`, `reservetoday` (whose lockup is
   the booking product's `platform-mark.svg` plus outlined Manrope Bold, for the same
-  `<img>` reason as the Blueprint wordmark).
+  `<img>` reason as the Blueprint wordmark), and `gracebashan` (PNG: the client's GRACE and
+  BASHAN marks side by side, as on their splash page; no vector source exists).
 - To push a change: `docker compose up -d bulwark` on the host (see Ops for how to get files
   into the root-owned stack dir). Bulwark reads `DOMAIN_BRANDING` at startup.
 
@@ -379,6 +396,53 @@ rm -rf /tmp/stexport; docker volume rm stalwart-restoretest
 > `--console` needs an argument this build does not document and could not be invoked. Budget
 > ~15 GB free: the restore is a second full copy of the store.
 
+### Importing a cPanel mailbox
+
+First used for gracebashan.com (2026-12-19, gracebashan-website#7/#8): 9 mailboxes,
+9,983 messages, 6 GB, parity exact. The source is the cPanel Maildir. imapsync copies it from
+a **throwaway Dovecot** that serves the Maildir, so no staff password is reset or asked for.
+
+1. **Get the Maildir.** The cleanest route is SSH to the cPanel account. mschosting firewalls
+   cPanel SSH (port 8286 refused from bpvps1, filtered from outside), and the cPanel API sits
+   behind a bot challenge, so curl won't work. What does work is the cPanel UI → Backup →
+   **Download a Home Directory Backup**, through a real browser (Orca), onto the laptop, then
+   `scp` it to `~deploy/<client>-mail-export/` (mode 700) on bpvps1. Check its sha256 at both
+   ends, then extract only `./mail/<domain>` and `./.caldav`.
+2. **Take a `mail-store` backup first** (`docker exec backup /app/bin/backup.sh mail-store`).
+   Keep clear of the 04:30 KL nightly.
+3. **Serve the Maildir.** Run `dovecot/dovecot:2.3.21` on `stalwart_mailnet` with no
+   published port. It needs `mail_location = maildir:/srv/mail/%n:INDEX=MEMORY` (cPanel's
+   `.Sent`/`.Trash` Maildir++ layout, and cPanel's stale indexes are ignored), `separator = .`,
+   no prefix, and `special_use` on Sent/Trash/Drafts/Junk/Archive so imapsync `--automap`
+   can map them. Use `passdb passwd-file` with one random throwaway password for every user,
+   and `mail_uid`/`mail_gid` 1000, the owner of the extracted files.
+4. **Create the accounts** (`x:Account/set`) with temp passwords in `.env`, then run, per
+   mailbox, from a `gilleslamiral/imapsync` container on `stalwart_mailnet`:
+   `--host1 <dovecot> --port1 143 --notls1 --host2 stalwart --port2 993 --ssl2
+   --user2 <name>@<domain> --automap --syncinternaldates --f1f2 "spam=Junk Mail"`, with
+   `--passfile1/2` mounted from files, never argv. `172.16.0.0/12` is an allowed IP, so auth
+   retries can't get the container banned. cPanel's `Sent/Trash/Junk/Drafts` map to Stalwart's
+   `Sent Items/Deleted Items/Junk Mail/Drafts`.
+5. **Two imapsync traps**, both shown in its log, not its exit code:
+   - Client-saved Sent copies often have **no Message-ID**. imapsync skips them ("no wanted
+     headers") unless you add `--addheader`.
+   - True duplicates within one source folder are collapsed unless you add
+     `--syncduplicates`.
+
+   Re-run the affected mailboxes with both flags. A re-run copies only what's missing, which
+   proves it creates no duplicates.
+6. **Parity:** `--justfoldersizes` per mailbox. `Host1 Nb messages` must equal
+   `Host2 Nb messages`.
+7. **Contacts:** PUT each `.caldav/<user>/addressbook/*.vcf` to
+   `https://mail.blueprintdigital.my/dav/card/<user>%40<domain>/default/<file>` (expect 201).
+8. **Archive and clean up.** Restic the tarball into the bpvps1 repo from inside `backup`:
+   `docker run --rm -e RESTIC_REPOSITORY -e RESTIC_PASSWORD -e AWS_ACCESS_KEY_ID
+   -e AWS_SECRET_ACCESS_KEY -e AWS_DEFAULT_REGION -e RESTIC_CACHE_DIR=/cache
+   -v backup_restic_cache:/cache -v <dir>:/<tag>:ro --entrypoint restic blueprint-backup:local
+   backup --host bpvps1 --tag <tag> …`. gracebashan.com is snapshot `d3c238d9`, tag
+   `gracebashan-cpanel-archive`, which includes the website DB dumps. Then remove the Dovecot
+   container and delete the staging dir.
+
 ### Listing accounts
 
 There is **no admin UI that lists accounts** on 0.16.x (checked on `.16` and `.21`) — `/account/` is a self-service page,
@@ -462,6 +526,7 @@ and only indexed properties filter. There is no `changes`/`queryChanges` for `x:
 | Administrator | **`admin@blueprintdigital.my`** (id `t`). `admin@kaiteki.my` (id `b`) is a plain `User` mailbox again. The recovery admin in `.env` is unchanged. |
 | `blueprintdigital.my` mailboxes | `admin@` (`t`), `chriskke@` (`u`), `danielchua@` (`v`), `yuchen@` (`w`) — the last three re-created from bpvps2 in #9 with fresh passwords (`MAIL_PASSWORD_*` in the repo `.env`) |
 | `reservetoday.app` mailboxes | `hello@` (`x`, #15), `admin@` (`y`, #10), `portal@` (`z`, 2026-09-13), `noreply@` (`2`, 2026-09-16, description "Reserve Today", the outbound-only sender) — all plain `User`; the domain's DNS went live 2026-09-12 (#10) |
+| `gracebashan.com` (domain `e`, 2026-12-19) | `augustine@` (`1`), `sales@` (`3`), `jimmywang@` (`ba`), `virtuosomedia@` (`bb`), `vin@` (`bc`), `stephen@` (`bd`), `daniel@` (`be`), `mail@` (`bf`), `wooacct@` (`bg`), `chris@` (`bh`, Blueprint's test mailbox) — all plain `User`, temp passwords `MAIL_PASSWORD_<NAME>_GRACEBASHAN_COM` in the repo `.env`. Mail imported from the cPanel Home Directory backup ("Importing a cPanel mailbox" below): 9,983 messages, parity exact per mailbox. MX still on cPanel until gracebashan-website#9 |
 | `defaultHostname` | **`mail.blueprintdigital.my`** since #9 (2026-09-12), moved together with the A records — see the hostname warning |
 | `useXForwarded` | `true` (was already) |
 | Allowed IPs | `172.16.0.0/12` (Docker default pool; replaced the `/16`), `60.54.118.137` (Kaiteki office) |

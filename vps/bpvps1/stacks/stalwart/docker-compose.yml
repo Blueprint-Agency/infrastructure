@@ -167,8 +167,20 @@ services:
         "pwaThemeColor":"#0f172a","pwaBackgroundColor":"#ffffff",
         "appLogoLightUrl":"/branding/reservetoday/login-light.svg","appLogoDarkUrl":"/branding/reservetoday/login-dark.svg",
         "loginLogoLightUrl":"/branding/reservetoday/login-light.svg","loginLogoDarkUrl":"/branding/reservetoday/login-dark.svg",
-        "loginCompanyName":"Reserve Today","loginWebsiteUrl":"https://reservetoday.app"}
+        "loginCompanyName":"Reserve Today","loginWebsiteUrl":"https://reservetoday.app"},
+        {"host":"webmail.gracebashan.com",
+        "appName":"Grace Bashan Mail","appShortName":"Grace Bashan","appDescription":"Webmail for Grace Bashan",
+        "faviconUrl":"/branding/gracebashan/favicon.png","pwaIconUrl":"/branding/gracebashan/favicon.png",
+        "pwaThemeColor":"#585bbd","pwaBackgroundColor":"#ffffff",
+        "appLogoLightUrl":"/branding/gracebashan/login-light.png","appLogoDarkUrl":"/branding/gracebashan/login-dark.png",
+        "loginLogoLightUrl":"/branding/gracebashan/login-light.png","loginLogoDarkUrl":"/branding/gracebashan/login-dark.png",
+        "loginCompanyName":"Grace Bashan","loginWebsiteUrl":"https://gracebashan.com"}
         ]
+      # Grace Bashan (gracebashan-website#11): the lockup is the client's two marks, GRACE and
+      # BASHAN, exactly as their gracebashan.com splash page shows them side by side (the
+      # site's images/logo/logo3.png and bashanlogo.png, from the cPanel backup). The dark
+      # variant is the same image with every colour lifted 50% toward white; the favicon is
+      # the GRACE "A" with its arc. #585bbd is the GRACE blue.
       # Reserve Today (#19): the mark is booking-system's own platform-mark.svg (the
       # product's identity, deliberately no studio's); the wordmark is outlined Manrope
       # Bold, the product's typeface. Slate #0f172a is the mark's plate colour.
@@ -185,6 +197,7 @@ services:
       - ./branding/blueprint:/app/public/branding/blueprint:ro
       - ./branding/kaiteki:/app/public/branding/kaiteki:ro
       - ./branding/reservetoday:/app/public/branding/reservetoday:ro
+      - ./branding/gracebashan:/app/public/branding/gracebashan:ro
       - bulwark-settings:/app/data/settings        # encrypted per-user settings
       - bulwark-admin:/app/data/admin              # admin config, plugins, themes, branding
       - bulwark-admin-state:/app/data/admin-state  # admin login state, audit log, setup token
