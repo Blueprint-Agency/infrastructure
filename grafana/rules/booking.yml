@@ -139,6 +139,55 @@ groups:
             Stripe delivered an event the backend did not record: a payment, refund or
             subscription change may be missing. Fix the handler, then replay it from Stripe.
 
+      # ── 2b. A call TO Stripe failed or timed out ─────────────────────────────────────────
+      # The other direction. The backend logs every call it makes to Stripe as one `outbound
+      # call` line (be/src/lib/outbound.ts): `info` when it worked, `warn` when Stripe errored
+      # or did not answer in 8 seconds. No `error` line, so neither rule above sees a member who
+      # could not pay. Any one fires: payments are few, and each failure is somebody stuck.
+      #
+      # Two kinds of failure are left out because they are answers, not faults:
+      #   - StripeInvalidRequestError from the three ops named below: the checkout page had
+      #     already closed, or the card was already removed. The code expects it and carries on.
+      #     The same error from any other op, creating a checkout above all, still fires.
+      #   - webhookEndpoints.*: an admin saving their Stripe key, who sees the refusal on screen.
+      #
+      # Fields are extracted by name, so a line's stack trace never becomes a label.
+      - uid: booking-stripe-call-failed
+        title: Booking Stripe calls failing
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange: {from: 600, to: 0}
+            datasourceUid: grafanacloud-logs
+            model:
+              refId: A
+              queryType: instant
+              expr: |
+                sum by (host, container) (count_over_time({compose_service="booking-be", level="warn"} |= "outbound call" | json vendor="vendor", op="op", outcome="outcome", err_type="err.type" | vendor="stripe" | outcome=~"timeout|error" | op!~"webhookEndpoints[.].+" | (op!~"checkout[.]sessions[.](expire|retrieve)|paymentMethods[.]retrieve" or err_type!="StripeInvalidRequestError") [5m]))
+          - refId: C
+            relativeTimeRange: {from: 600, to: 0}
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator: {type: gt, params: [0]}
+        # Silence here is the healthy state: no failed call, no line, no series.
+        noDataState: OK
+        execErrState: Error
+        for: 0s
+        labels:
+          app: booking
+          severity: warning
+        annotations:
+          summary: "Booking calls to Stripe on {{ $labels.container }}"
+          value: '{{ printf "%.0f" $values.A.Value }} failed or timed out in 5 minutes'
+          action: 'Explore: `{container="{{ $labels.container }}", level="warn"} |= "outbound call" | json | vendor="stripe"`'
+          description: >-
+            Stripe refused a call or did not answer in 8 seconds, so a member may not have been
+            able to pay. Check status.stripe.com, then read `op`, `err_type` and `tenantId`.
+
   # ── 3. API down is NOT here. ───────────────────────────────────────────────────────────────
   # grafana/rules/endpoints.yml's `endpoint-down-2m` already covers it: a Grafana probe in
   # Singapore requests api.dev.reservetoday.app and api.reservetoday.app every two minutes --

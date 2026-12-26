@@ -540,6 +540,7 @@ channel (`grafana/rules/booking.yml`, from booking-system#166):
 |---|---|---|
 | `booking-error-rate` | warning | more than 20 `level=error` or `fatal` lines from a `booking-be` instance in 5 min, held 2 min |
 | `booking-stripe-webhook-failed` | critical | **any** `level=error` line with `webhook=stripe` in 5 min |
+| `booking-stripe-call-failed` | warning | **any** call from the backend to Stripe that errored or timed out in 5 min, except the expected refusals listed in the rule |
 | `bk-job-<job>-<stg\|prd>` | warning | no `cron job ok` line for that job in 2 h, held 15 min, **and the month's logs allowance is not spent** (usage under 98% of it) — four rules, two jobs × staging and prod |
 
 **"API down" is not in that table**, and that is deliberate: `endpoint-down-2m` above already fires
@@ -977,6 +978,15 @@ change may be missing. Any single line fires this.
 3. Once the handler is fixed, **resend the event from the Stripe dashboard**; the handler is the
    only thing that writes that state. A rejected *signature* logs at `warn` and does not fire this
    rule — if signatures are being refused, the endpoint secret is wrong, not the handler.
+
+**`booking-stripe-call-failed`** — the backend called Stripe and got an error, or no answer in 8
+seconds. A member may not have been able to pay. Any single failure fires this.
+1. Explore → `grafanacloud-logs`:
+   `{container="<container>", level="warn"} |= "outbound call" | json | vendor="stripe"`. `op` says
+   what was being done and `err_type` why it failed.
+2. `outcome="timeout"`, or failures across many `tenantId`s: check status.stripe.com.
+3. Every failure on one `tenantId`: that studio's Stripe account or key. `StripeAuthenticationError`
+   means the key was revoked or replaced.
 
 **`bk-job-<job>-<stg|prd>`** — the backend's cron scheduler has not written a `cron job ok`
 line for that job in 2 hours (it writes one every 15 minutes), and the logs allowance is not
