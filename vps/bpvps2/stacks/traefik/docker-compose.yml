@@ -123,8 +123,6 @@ services:
       proxy-prod:
         gw_priority: 1
       proxy-staging: {}
-      # The network both backends are on until each has been redeployed onto its own.
-      proxy: {}
       socket: {}
     read_only: true
     security_opt:
@@ -185,8 +183,6 @@ volumes:
     name: infra_traefik-letsencrypt
 
 networks:
-  proxy:
-    external: true
   # Created here, joined as external by ../booking -- so this stack deploys first.
   proxy-prod:
     name: proxy-prod
