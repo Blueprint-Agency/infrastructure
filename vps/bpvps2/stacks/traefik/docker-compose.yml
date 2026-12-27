@@ -1,69 +1,183 @@
+# traefik — the one public door of bpvps2: TLS, the HTTP->HTTPS redirect, and the limits in
+# front of the two booking APIs.
+#
+# Static configuration is the command list below. What can only be dynamic -- TLS options, and
+# the booking routers with their rate limits, concurrency limits and timeouts -- is dynamic/*.yml.
+# The booking containers' own labels stay in ../booking/docker-compose.yml and still carry one
+# plain Host() router each: dynamic/booking.yml outranks it and sends to the same service.
+#
+# No dashboard, no API. `docker logs traefik` is the diagnosis.
+x-logging: &logging
+  # The cap every booking service carries (#54): a failing renewal logs every day, forever.
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
 services:
   traefik:
-    image: traefik:v3.3
+    # Version AND digest: the tag says what it is, the digest is what runs. Bump both together,
+    # after reading https://doc.traefik.io/traefik/migrate/v3/ for every version in between.
+    image: traefik:v3.8.3@sha256:1b619d8d1a5b81c0669c88bb131d09e8fbf578f5105e6d4bc516121ef7db0a09
     container_name: traefik
     restart: unless-stopped
-    # The cap every booking service carries (#54): a failing renewal logs every day, forever.
-    logging:
-      driver: json-file
-      options:
-        max-size: "10m"
-        max-file: "3"
+    logging: *logging
+    depends_on:
+      socket-proxy:
+        condition: service_healthy
     command:
-      - "--api.dashboard=true"
+      - "--global.sendanonymoususage=false"
+      - "--log.level=INFO"
+
+      # ── Providers ──────────────────────────────────────────────────────────────────────
+      # The Docker API through the filtered proxy below, never the socket itself.
       - "--providers.docker=true"
+      - "--providers.docker.endpoint=tcp://socket-proxy:2375"
       - "--providers.docker.exposedbydefault=false"
-      # No file provider. It carried only the blueprintdigital.my mail routes and cert, and
-      # the mail stack left this host on 2026-09-12 (#12) -- mail is bpvps1's job now.
+      # The DIRECTORY is mounted, not the files: CI's rsync replaces a file by rename, which a
+      # single-file mount would never see. watch reloads a change without a restart.
+      - "--providers.file.directory=/etc/traefik/dynamic"
+      - "--providers.file.watch=true"
+
+      # ── :80 -- redirects to HTTPS, and nothing else ────────────────────────────────────
       - "--entrypoints.web.address=:80"
+      - "--entrypoints.web.http.redirections.entrypoint.to=websecure"
+      - "--entrypoints.web.http.redirections.entrypoint.scheme=https"
+      # Temporary, as the redirect it replaces was: a browser never forgets a permanent one.
+      - "--entrypoints.web.http.redirections.entrypoint.permanent=false"
+      - "--entrypoints.web.http.maxheaderbytes=65536"
+      - "--entrypoints.web.http.aliasheadersstrategy=delete"
+      - "--entrypoints.web.transport.respondingtimeouts.readtimeout=10s"
+      - "--entrypoints.web.transport.respondingtimeouts.writetimeout=10s"
+      - "--entrypoints.web.transport.respondingtimeouts.idletimeout=30s"
+
+      # ── :443 ───────────────────────────────────────────────────────────────────────────
+      # No forwardedHeaders.trustedIPs on purpose: nothing sits in front of this host, so an
+      # X-Forwarded-For a client sends is replaced with the address it connected from. The
+      # booking backend's rate limits are keyed on that header.
       - "--entrypoints.websecure.address=:443"
-      - "--certificatesresolvers.letsencrypt.acme.dnschallenge=true"
-      - "--certificatesresolvers.letsencrypt.acme.dnschallenge.provider=cloudflare"
-      - "--certificatesresolvers.letsencrypt.acme.dnschallenge.resolvers=1.1.1.1:53,8.8.8.8:53"
-      - "--certificatesresolvers.letsencrypt.acme.email=${ACME_EMAIL}"
-      - "--certificatesresolvers.letsencrypt.acme.storage=/letsencrypt/acme.json"
-      # Second resolver, TLS-ALPN-01 (:443), NO credentials.
+      # Read covers the headers as well as the body. Short here; the upload and archive routers
+      # in dynamic/booking.yml raise it for their own paths.
+      - "--entrypoints.websecure.transport.respondingtimeouts.readtimeout=30s"
+      # Runs from the end of the headers, so it covers the upload, the work and the download.
+      - "--entrypoints.websecure.transport.respondingtimeouts.writetimeout=300s"
+      - "--entrypoints.websecure.transport.respondingtimeouts.idletimeout=75s"
+      # Node refuses headers over 16 KB itself; the default here is 1 MB.
+      - "--entrypoints.websecure.http.maxheaderbytes=65536"
+      - "--entrypoints.websecure.http.maxheadervaluecount=200"
+      - "--entrypoints.websecure.http2.maxconcurrentstreams=100"
+      # A header name with `_` or `.` in it can pass for the dashed one at some backends. Nothing
+      # here sends one.
+      - "--entrypoints.websecure.http.aliasheadersstrategy=delete"
+      # encodedCharacters is left at its default (allowed): the routers match on Host and on
+      # fixed path prefixes only to choose limits, never to allow or refuse, so an encoded
+      # slash is the backend's to answer.
+
+      # ── Certificates: TLS-ALPN-01 on :443, no credentials ──────────────────────────────
+      # booking is on reservetoday.app, whose DNS is at Vercel, so a DNS-01 resolver has no zone
+      # here to write to. Requires each record to be DNS-only (a Cloudflare-proxied host
+      # terminates TLS at the edge and the challenge never reaches this box) and cannot issue a
+      # wildcard. docs/tls-wildcard-constraint.md.
       #
-      # `letsencrypt` above is DNS-01 against Cloudflare, and CF_DNS_API_TOKEN is
-      # scoped to the TEEKO account (teeko.ai only). Cloudflare tokens cannot span
-      # accounts, and Traefik reads CF_DNS_API_TOKEN process-wide -- so a second
-      # DNS-01 resolver would silently reuse the same teeko token. That is why
-      # booking's move to reservetoday.app (BLUEPRINT account) failed with
-      # "zone could not be found".
-      #
-      # TLS-ALPN-01 sidesteps the credential problem entirely: it proves control
-      # over :443, so it needs no API token and no account boundary. Requires the
-      # record to be DNS-only -- a Cloudflare-proxied (orange) host terminates TLS
-      # at the edge and the challenge never reaches this box. Both
-      # api*.reservetoday.app records are grey on purpose. No wildcards from this
-      # resolver; use `letsencrypt` for those.
+      # The resolver NAME and the storage path are what the issued certificates are filed under:
+      # change either and every name is issued again, within Let's Encrypt's rate limits.
       - "--certificatesresolvers.le-tls.acme.tlschallenge=true"
       - "--certificatesresolvers.le-tls.acme.email=${ACME_EMAIL}"
       - "--certificatesresolvers.le-tls.acme.storage=/letsencrypt/acme-tls.json"
-      - "--log.level=INFO"
+
+      # ── Access log: an allowlist of fields ─────────────────────────────────────────────
+      # Everything is dropped unless named, so a field a later version adds is not logged until
+      # somebody decides it should be. Deliberately absent: RequestPath -- a password-reset link
+      # carries its token IN the path, and Traefik can drop a path but not mask part of one --
+      # and every header. RouterName says which group of routes a line belongs to.
+      # Host-local only (the 30 MB above): the monitoring agent drops these lines on
+      # "RequestMethod", so do not remove that field.
+      - "--accesslog=true"
+      - "--accesslog.format=json"
+      - "--accesslog.fields.defaultmode=drop"
+      - "--accesslog.fields.queryparameters.defaultmode=drop"
+      - "--accesslog.fields.headers.defaultmode=drop"
+      - "--accesslog.fields.names.StartUTC=keep"
+      - "--accesslog.fields.names.ClientHost=keep"
+      - "--accesslog.fields.names.RequestMethod=keep"
+      - "--accesslog.fields.names.RequestHost=keep"
+      - "--accesslog.fields.names.RequestProtocol=keep"
+      - "--accesslog.fields.names.RequestContentSize=keep"
+      - "--accesslog.fields.names.RouterName=keep"
+      - "--accesslog.fields.names.DownstreamStatus=keep"
+      - "--accesslog.fields.names.DownstreamContentSize=keep"
+      - "--accesslog.fields.names.OriginStatus=keep"
+      - "--accesslog.fields.names.Duration=keep"
+      - "--accesslog.fields.names.OriginDuration=keep"
+      - "--accesslog.fields.names.TLSVersion=keep"
     ports:
       - "80:80"
       - "443:443"
-    environment:
-      - CF_DNS_API_TOKEN=${CF_DNS_API_TOKEN}
-      - DOCKER_API_VERSION=1.44
+    volumes:
+      - ./dynamic:/etc/traefik/dynamic:ro
+      - traefik-letsencrypt:/letsencrypt
+    networks:
+      # One network per booking instance, so the two backends share none. gw_priority keeps the
+      # default route -- and with it the published ports -- on the same network whatever else
+      # is attached.
+      proxy-prod:
+        gw_priority: 1
+      proxy-staging: {}
+      # The network both backends are on until each has been redeployed onto its own.
+      proxy: {}
+      socket: {}
+    read_only: true
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    cap_add:
+      - NET_BIND_SERVICE
+    mem_limit: 384m
+    pids_limit: 256
+
+  # The Docker API, cut down to the reads Traefik's Docker provider makes. Everything not listed
+  # is refused with 403: no create, no exec, no logs, no images, no secrets.
+  #
+  # Inspecting a container is one of those reads, and an inspect shows that container's
+  # environment. Traefik cannot work without it, so this limits what can be DONE through
+  # Traefik, not everything that can be read.
+  socket-proxy:
+    image: wollomatic/socket-proxy:1.14.0@sha256:fead157c4de4092461267092be49c993c2e6dd296a54c89ed04b8c870016b045
+    container_name: traefik-socket-proxy
+    restart: unless-stopped
+    logging: *logging
+    command:
+      - "-loglevel=info"
+      - "-listenip=0.0.0.0"
+      - "-allowfrom=traefik"
+      - "-allowHEAD=/_ping"
+      - "-allowGET=(/v1\\.[0-9]+)?/(_ping|version|events|containers/json|containers/[a-f0-9]+/json)"
+      - "-allowhealthcheck"
+      - "-watchdoginterval=60"
+      - "-stoponwatchdog"
+    # nobody, plus the host's `docker` group -- the socket is root:docker 0660. 988 is
+    # `getent group docker` on bpvps2; a wrong number makes this container unhealthy, and
+    # ci/post-sync.sh then stops the deploy before Traefik is touched.
+    user: "65534:${DOCKER_GID:-988}"
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock:ro
-      - traefik-letsencrypt:/letsencrypt
-    labels:
-      - "traefik.enable=true"
-      - "traefik.http.routers.dashboard.rule=Host(`traefik-bpvps2.${BASE_DOMAIN}`)"
-      - "traefik.http.routers.dashboard.service=api@internal"
-      - "traefik.http.routers.dashboard.entrypoints=websecure"
-      - "traefik.http.routers.dashboard.tls.certresolver=letsencrypt"
-      - "traefik.http.routers.dashboard.middlewares=auth"
-      - "traefik.http.middlewares.auth.basicauth.users=${TRAEFIK_DASHBOARD_AUTH}"
-      - "traefik.http.routers.http-catchall.rule=hostregexp(`.+`)"
-      - "traefik.http.routers.http-catchall.entrypoints=web"
-      - "traefik.http.routers.http-catchall.middlewares=redirect-to-https"
-      - "traefik.http.middlewares.redirect-to-https.redirectscheme.scheme=https"
     networks:
-      proxy: {}
+      - socket
+    healthcheck:
+      test: ["CMD", "./healthcheck"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+      start_interval: 1s
+    read_only: true
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    mem_limit: 64m
+    pids_limit: 64
 
 volumes:
   traefik-letsencrypt:
@@ -73,3 +187,15 @@ volumes:
 networks:
   proxy:
     external: true
+  # Created here, joined as external by ../booking -- so this stack deploys first.
+  proxy-prod:
+    name: proxy-prod
+    driver: bridge
+  proxy-staging:
+    name: proxy-staging
+    driver: bridge
+  # No route out, and nothing on it but these two containers.
+  socket:
+    name: traefik-socket
+    driver: bridge
+    internal: true

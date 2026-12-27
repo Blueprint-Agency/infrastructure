@@ -5,20 +5,19 @@ rediscovered the next time someone asks "why aren't the frontends on the VPS?"
 
 ## The constraint
 
-Traefik on bpvps2 has two ACME resolvers:
+Traefik on bpvps2 has one ACME resolver, `le-tls` (TLS-ALPN-01, no wildcards), and both booking
+APIs use it. A second one, `letsencrypt` (DNS-01 at Cloudflare), was removed in December 2026
+with the Traefik dashboard, the only thing that used it; the host no longer gets
+`CF_DNS_API_TOKEN` at all (`omit_env` in `vps/hosts.json`). Reason 2 below is why bringing it
+back would not help.
 
-| Resolver | Challenge | Can do wildcards? |
-|---|---|---|
-| `le-tls` | TLS-ALPN-01 | **No** |
-| `letsencrypt` | DNS-01 (Cloudflare) | Yes, but only for the Teeko zone |
-
-`booking-be` uses `le-tls`. Two independent reasons block a wildcard:
+Two independent reasons block a wildcard:
 
 1. **TLS-ALPN-01 cannot issue wildcards.** The challenge proves control of port 443
    for one exact hostname. Let's Encrypt only issues `*.example.com` off DNS-01.
 
-2. **The DNS-01 resolver cannot reach the right Cloudflare account.**
-   `CF_DNS_API_TOKEN` on this host is an org-level secret holding the **Teeko**
+2. **A DNS-01 resolver could not reach the zone.** (As recorded in August 2026.)
+   `CF_DNS_API_TOKEN` on this host was an org-level secret holding the **Teeko**
    token, scoped to `teeko.ai`. `reservetoday.app` was in the **Blueprint**
    Cloudflare account when this was recorded, and has since moved to **Vercel
    nameservers** — which removes the Cloudflare token as an option entirely

@@ -104,7 +104,8 @@ README: `vps/bpvps1/stacks/stalwart/README.md`; onboarding a domain: the
 
 | Container | Image | Domain |
 |---|---|---|
-| traefik | traefik:v3.3 | traefik-bpvps2.teeko.ai |
+| traefik | traefik:v3.8.3 (since December 2026) | — (no dashboard) |
+| traefik-socket-proxy | wollomatic/socket-proxy | — |
 | booking-be-staging | blueprintagency/booking-be:staging | api.dev.reservetoday.app |
 | booking-db-staging | postgres:16-alpine | — |
 | booking-be-prod | blueprintagency/booking-be:latest | api.reservetoday.app |

@@ -1,0 +1,174 @@
+# The two booking APIs' routers and the limits in front of them.
+#
+# The backend has its own limits, per address and per minute: 100 on /api/v1/public, 300 on each
+# signed-in branch, 6,000 on the studio lookup (booking-system, be/src/app.ts). Its 429 has a
+# body and the CORS headers a browser needs to show it; Traefik's has neither. So every number
+# here sits ABOVE the backend's: ordinary overuse is answered by the backend, and Traefik only
+# stops what would otherwise cost the backend work. Raise a limit there, raise it here.
+#
+# Facts the numbers rest on:
+#   - A studio's staff and members share one address (its wifi). Hence a large burst.
+#   - Both frontends look a studio up from their hosting platform's servers, so those calls
+#     arrive from a few shared addresses: the lookup has its own router and budget.
+#   - Stripe and Resend send bursts from a few addresses, and retry a 429 later.
+#   - A limit's counters belong to one ROUTER, even where two routers name one middleware.
+#     A "total" below is therefore per router, not per instance.
+#
+# The routers send to the service each backend's labels define (`@docker`). They outrank the
+# labels' own Host() router by priority; without this file that router serves everything,
+# unlimited. Paths choose limits, never access: a path that dodges a prefix lands on the
+# general router, which is the stricter one.
+#
+# No body-size limit here: Traefik enforces one only by first holding the whole body, in memory
+# and then on disk. The backend counts bytes as they arrive.
+http:
+  routers:
+    # ── production ───────────────────────────────────────────────────────────────────────
+    booking-prod:
+      rule: Host(`api.reservetoday.app`)
+      priority: 1000
+      entryPoints: [websecure]
+      service: booking-be-prod@docker
+      middlewares: [api-rate, api-inflight]
+      tls: &tls
+        certResolver: le-tls
+    booking-prod-lookup:
+      rule: Host(`api.reservetoday.app`) && PathPrefix(`/api/v1/public/tenants/by-slug/`)
+      priority: 2000
+      entryPoints: [websecure]
+      service: booking-be-prod@docker
+      middlewares: [lookup-rate, lookup-inflight]
+      tls: *tls
+    booking-prod-webhooks:
+      rule: Host(`api.reservetoday.app`) && PathPrefix(`/api/v1/webhooks/`)
+      priority: 2000
+      entryPoints: [websecure]
+      service: booking-be-prod@docker
+      middlewares: [webhook-rate, webhook-inflight]
+      tls: *tls
+    booking-prod-uploads:
+      rule: >-
+        Host(`api.reservetoday.app`) && Method(`POST`) &&
+        PathRegexp(`^/api/v1/(me/photo|portal/profile/photo|portal/admin/settings/logo|portal/admin/paynow/settings/qr|portal/admin/merch/[^/]+/image|portal/leave/[^/]+/document)$`)
+      priority: 2000
+      entryPoints: [websecure]
+      service: booking-be-prod@docker
+      middlewares: [api-rate, upload-inflight]
+      # The backend gives a photo two minutes and then says so itself.
+      respondingTimeouts: &upload-timeouts
+        readTimeout: 150s
+        writeTimeout: 300s
+      tls: *tls
+    booking-prod-archive:
+      rule: >-
+        Host(`api.reservetoday.app`) &&
+        PathRegexp(`^/api/v1/platform/tenants/[^/]+/(import|imports/[^/]+/archive|export)$`)
+      priority: 2000
+      entryPoints: [websecure]
+      service: booking-be-prod@docker
+      middlewares: [api-rate, archive-inflight]
+      # A studio archive: up to 1 GB in, given an hour by the backend; the write timeout runs
+      # from the same moment, so it holds the upload AND the import that answers it.
+      respondingTimeouts: &archive-timeouts
+        readTimeout: 3660s
+        writeTimeout: 7200s
+      tls: *tls
+
+    # ── staging: the same, plus a cap on everything in flight at once ────────────────────
+    booking-staging:
+      rule: Host(`api.dev.reservetoday.app`)
+      priority: 1000
+      entryPoints: [websecure]
+      service: booking-be-staging@docker
+      middlewares: [api-rate, api-inflight, staging-total]
+      tls: *tls
+    booking-staging-lookup:
+      rule: Host(`api.dev.reservetoday.app`) && PathPrefix(`/api/v1/public/tenants/by-slug/`)
+      priority: 2000
+      entryPoints: [websecure]
+      service: booking-be-staging@docker
+      middlewares: [lookup-rate, lookup-inflight, staging-total]
+      tls: *tls
+    booking-staging-webhooks:
+      rule: Host(`api.dev.reservetoday.app`) && PathPrefix(`/api/v1/webhooks/`)
+      priority: 2000
+      entryPoints: [websecure]
+      service: booking-be-staging@docker
+      middlewares: [webhook-rate, webhook-inflight, staging-total]
+      tls: *tls
+    booking-staging-uploads:
+      rule: >-
+        Host(`api.dev.reservetoday.app`) && Method(`POST`) &&
+        PathRegexp(`^/api/v1/(me/photo|portal/profile/photo|portal/admin/settings/logo|portal/admin/paynow/settings/qr|portal/admin/merch/[^/]+/image|portal/leave/[^/]+/document)$`)
+      priority: 2000
+      entryPoints: [websecure]
+      service: booking-be-staging@docker
+      middlewares: [api-rate, upload-inflight]
+      respondingTimeouts: *upload-timeouts
+      tls: *tls
+    booking-staging-archive:
+      rule: >-
+        Host(`api.dev.reservetoday.app`) &&
+        PathRegexp(`^/api/v1/platform/tenants/[^/]+/(import|imports/[^/]+/archive|export)$`)
+      priority: 2000
+      entryPoints: [websecure]
+      service: booking-be-staging@docker
+      middlewares: [api-rate, archive-inflight]
+      respondingTimeouts: *archive-timeouts
+      tls: *tls
+
+  middlewares:
+    # Per client address, IPv6 by /64 (one customer's worth). `average` is per second, `burst`
+    # what may come at once: 800 clears the 400 the backend would allow one address in the same
+    # instant (100 public + 300 signed in), each with a CORS preflight.
+    api-rate:
+      rateLimit:
+        average: 20
+        burst: 800
+        sourceCriterion: &per-address
+          ipStrategy:
+            ipv6Subnet: 64
+    # 6,000 a minute is the backend's budget for one address.
+    lookup-rate:
+      rateLimit:
+        average: 150
+        burst: 6000
+        sourceCriterion: *per-address
+    # The backend sets no limit of its own on these.
+    webhook-rate:
+      rateLimit:
+        average: 50
+        burst: 1000
+        sourceCriterion: *per-address
+
+    # Requests being answered at the same moment, per address.
+    api-inflight:
+      inFlightReq:
+        amount: 100
+        sourceCriterion: *per-address
+    lookup-inflight:
+      inFlightReq:
+        amount: 200
+        sourceCriterion: *per-address
+    webhook-inflight:
+      inFlightReq:
+        amount: 100
+        sourceCriterion: *per-address
+    # Slow by nature, and allowed to be: so few at once, whoever sends them.
+    upload-inflight:
+      inFlightReq:
+        amount: 20
+        sourceCriterion: *per-address
+    archive-inflight:
+      inFlightReq:
+        amount: 4
+        sourceCriterion:
+          requestHost: true
+
+    # Everyone together, on one staging router: what staging may take of the one CPU both
+    # instances share.
+    staging-total:
+      inFlightReq:
+        amount: 40
+        sourceCriterion:
+          requestHost: true

@@ -199,16 +199,24 @@ Timezone: **Asia/Kuala_Lumpur**.
 > ⚠️ **A Cloudflare token cannot span accounts, and Traefik reads `CF_DNS_API_TOKEN`
 > process-wide.** Since 2026-11-27 the org secret `CF_DNS_API_TOKEN` is a **Blueprint** token
 > (DNS Write + Zone Read on every zone of the Blueprint account, teeko.ai included), live on
-> vps3. bpvps1 and bpvps2 still run the old Teeko token until their traefik stack next deploys;
-> only their `traefik-bpvps*.teeko.ai` dashboards (no DNS record) depend on it. The history
+> vps3. bpvps1 still runs the old Teeko token until its traefik stack next deploys;
+> only its `traefik-bpvps1.teeko.ai` dashboard (no DNS record) depends on it. **bpvps2 gets no
+> Cloudflare token and no dashboard** since December 2026 (`omit_env` in `vps/hosts.json`): its
+> one resolver is `le-tls`. The history
 > below is from before that: bpvps2's token was a **Teeko** token (teeko.ai only), so DNS-01 there could not
 > issue for `reservetoday.app` / `kaiteki.my` / `blueprintdigital.my` — it fails with
 > `cloudflare: failed to find zone …: zone could not be found`. Adding a second DNS-01 resolver
-> does **not** help: both resolvers would read the same env var. bpvps2 therefore carries a
-> second resolver, **`le-tls`** (TLS-ALPN-01 on :443, no credentials), used by the booking
-> stacks. It requires the record to be **DNS-only** — a Cloudflare-proxied (orange) host
+> does **not** help: both resolvers would read the same env var. bpvps2 therefore uses
+> **`le-tls`** (TLS-ALPN-01 on :443, no credentials) for the booking stacks. It requires the record to be **DNS-only** — a Cloudflare-proxied (orange) host
 > terminates TLS at the edge and the challenge never lands — and it cannot issue wildcards.
-> Keep `letsencrypt` (DNS-01) for teeko.ai and for any wildcard.
+> On the hosts that have it, keep `letsencrypt` (DNS-01) for teeko.ai and for any wildcard.
+
+> **bpvps2's booking routers are in two places.** The limits, timeouts and rate limits in front of
+> both APIs are `vps/bpvps2/stacks/traefik/dynamic/booking.yml` (reloaded live, no restart); the
+> plain `Host()` router in the booking compose's labels is the fallback beneath it. A new or
+> renamed booking hostname means an edit to **both**. The numbers sit above the backend's own rate
+> limits (booking-system `be/src/app.ts`): raise a limit there, raise it here. Traefik reaches
+> Docker through `traefik-socket-proxy`, reads only.
 
 > **bpvps1 is the opposite case, and it works.** Its mail cert is issued out-of-band by
 > `stalwart/renew-cert.sh` (acme.sh, not Traefik) on a **Blueprint** token that is scoped to
@@ -244,7 +252,8 @@ result. The `provision` skill has the path-by-path contract. **Never add a branc
 > and the file and exits 1. `vps/shared/test_render_ci.py` covers this and runs as a CI step.
 
 > **`.env` is MERGED, not replaced.** CI-owned keys (`BASE_DOMAIN`, `ACME_EMAIL`,
-> `CF_DNS_API_TOKEN`, `TRAEFIK_DASHBOARD_AUTH`, `ENV_NAME`, plus whatever the stack's own `ci/env.ci`
+> `CF_DNS_API_TOKEN`, `TRAEFIK_DASHBOARD_AUTH` — less any the host lists in `omit_env` —
+> `ENV_NAME`, plus whatever the stack's own `ci/env.ci`
 > contributes) win; every other line, comments included, is preserved. This is what lets stacks keep
 > host-managed values such as booking's `BOOKING_HOST`/`IMAGE_TAG`. App repo deploys are compatible
 > with this: `booking-system` rewrites its own keys idempotently, and `ehailing`

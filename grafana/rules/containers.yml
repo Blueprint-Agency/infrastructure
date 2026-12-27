@@ -96,6 +96,7 @@ groups:
               expr: |
                 (
                   absent_over_time(container_last_seen{host="bpvps2", container="traefik"}[3m])
+                  or absent_over_time(container_last_seen{host="bpvps2", container="traefik-socket-proxy"}[3m])
                   or absent_over_time(container_last_seen{host="bpvps2", container="booking-be-staging"}[3m])
                   or absent_over_time(container_last_seen{host="bpvps2", container="booking-db-staging"}[3m])
                   or absent_over_time(container_last_seen{host="bpvps2", container="booking-be-prod"}[3m])
@@ -129,5 +130,6 @@ groups:
           value: "no metrics for 3 minutes"
           action: "`ssh bp-bpvps2 'docker ps -a'`, then `docker logs --tail 50 <name>` for the one that is gone"
           description: >-
-            Stopped, crash-looping or removed. booking-*-staging holds the real studio data;
-            booking-*-prod is the fresh instance.
+            Stopped, crash-looping or removed. booking-*-prod serves the live studios;
+            booking-*-staging holds real member data too. traefik-socket-proxy down does not
+            stop traffic: Traefik keeps the routes it has, and misses the next deploy's.
