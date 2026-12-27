@@ -98,6 +98,9 @@ jobs:
       - name: Self-check the template renderer
         run: python3 vps/shared/test_render_ci.py
 
+      - name: Self-check the omitted .env keys
+        run: python3 vps/shared/test_omit_env.py
+
       # Covers only the pure parsing half of verify-mail.sh -- no DNS, SMTP or TLS is
       # touched, so this is safe to run on every deploy.
       - name: Self-check the mail verification checks
@@ -180,6 +183,8 @@ jobs:
           FANOUT: ${{ toJSON(matrix.host.fanout) }}
           DEPLOY: ${{ steps.stacks.outputs.deploy }}
           REMOVE: ${{ steps.stacks.outputs.remove }}
+          # Of the four host-wide keys below, the ones this host is not given (hosts.json).
+          OMIT_ENV: ${{ matrix.host.omit_env }}
           # Written into every stack's .env (CI-owned keys; see the merge below).
           BASE_DOMAIN: ${{ vars.BASE_DOMAIN }}
           ACME_EMAIL: ${{ vars.ACME_EMAIL }}
@@ -250,8 +255,11 @@ jobs:
 
           # Host-wide .env keys. ENV_NAME is deliberately NOT here: it is appended
           # per target, because a fanout stack's destinations each carry their own.
-          BASE_ENV=$(printf 'BASE_DOMAIN=%s\nACME_EMAIL=%s\nCF_DNS_API_TOKEN=%s\nTRAEFIK_DASHBOARD_AUTH=%s\n' \
-            "$BASE_DOMAIN" "$ACME_EMAIL" "$CF_DNS_API_TOKEN" "$ESCAPED_AUTH" | base64 -w0)
+          # omit-env.py ends the pipe on purpose: its failure then fails this step.
+          HOST_ENV=$(printf 'BASE_DOMAIN=%s\nACME_EMAIL=%s\nCF_DNS_API_TOKEN=%s\nTRAEFIK_DASHBOARD_AUTH=%s\n' \
+            "$BASE_DOMAIN" "$ACME_EMAIL" "$CF_DNS_API_TOKEN" "$ESCAPED_AUTH" \
+            | python3 vps/shared/omit-env.py $OMIT_ENV)
+          BASE_ENV=$(printf '%s\n' "$HOST_ENV" | base64 -w0)
 
           ssh -i ~/.ssh/id_deploy -o StrictHostKeyChecking=no "deploy@$SSH_HOST" "
           set -e
@@ -286,6 +294,8 @@ jobs:
                        /^[A-Za-z_][A-Za-z0-9_]*=/ { split(\$0,a,\"=\"); if (a[1] in k) next }
                        { print }' \$NEW_ENV .env > \$KEPT
               cat \$NEW_ENV \$KEPT > .env
+              # A key this host is no longer given: the merge above would keep the old copy.
+              for key in $OMIT_ENV; do sed -i \"/^\$key=/d\" .env; done
             else
               cp \$NEW_ENV .env
             fi
