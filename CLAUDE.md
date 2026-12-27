@@ -16,7 +16,7 @@ Central infrastructure-as-code repo. Manages all VPS, Docker deployments, CI/CD,
 | Zones | **none** — teeko.ai moved to Blueprint on 2026-11-27 (old zone shows "moved"). Still holds R2 `teeko-staging`, `teeko-ehailing-staging` (public r2.dev, driver documents) and the old copies of `teeko-prod` / `teeko-waba-media` | **teeko.ai** (since 2026-11-27; nameservers jaime/lola, registrar GoDaddy), kaiteki.my, blueprintdigital.my, reservetoday.app ⚠️, aremiclinic.my, chyeclinic.com, persistencechiropractic.com, vattimalaysia.com. R2 `teeko-prod` (bucket.teeko.ai) and `teeko-waba-media` (media.teeko.ai) live here now |
 | Hostinger account | ⚠️ unknown — see below | holds bpvps1 + bpvps2 |
 | Hosts | vps1-staging, vps2-prod, vps3-prod | bpvps1, bpvps2 |
-| CI (`deploy-infra.yml`) | automated | **not** automated — deploy by hand |
+| CI (`deploy-infra.yml`) | automated | automated — **a push to `main` that touches `vps/bpvps2/**` deploys to production at once**, `vps/bpvps1/**` likewise, except the stacks in a host's `exclude` (bpvps1's `stalwart`, `traefik`) |
 
 > ⚠️ **`reservetoday.app` is in the Blueprint Cloudflare account but Cloudflare does NOT serve
 > it.** Its nameservers are `ns1`/`ns2.vercel-dns.com` — Vercel is authoritative, and the
@@ -173,8 +173,9 @@ Five things the compose files will not tell you — all of them "do not prune":
 
 > **booking-system is multi-tenant.** One deployment serves every studio; a studio is a
 > Tenant row in `tenants`, never its own stack, container or database. Never add a stack
-> per customer. `booking-staging` (api.dev.reservetoday.app) carries the real data;
-> `booking-prod` (api.reservetoday.app) is fresh. Both live on **bpvps2** since the
+> per customer. `booking-prod` (api.reservetoday.app) serves the live studios;
+> `booking-staging` (api.dev.reservetoday.app) holds real studio and member data too, so treat
+> neither as disposable. Both live on **bpvps2** since the
 > 2026-07-21 move off VPS3. The domains are on `reservetoday.app` — the registry claimed
 > `bookingapi.teeko.ai` until 2026-08-31, which was drift, not the truth. bpvps2 cannot
 > issue a wildcard for that zone: see [`docs/tls-wildcard-constraint.md`](docs/tls-wildcard-constraint.md).
@@ -266,8 +267,8 @@ result. The `provision` skill has the path-by-path contract. **Never add a branc
 
 > **`env_name` is per fanout destination, not per host.** bpvps2 deploys one `booking` compose into
 > `booking-staging` and `booking-prod`. A host-level `ENV_NAME` would give both `prod`, making
-> booking-**staging** resolve to booking-prod's container, volume and network — on the instance that
-> holds the real data.
+> booking-**staging** resolve to booking-prod's container, volume and network — the live studios'
+> database.
 
 > A stack dir must be owned by **`deploy`** for CI to deploy it — `root:root` fails silently at
 > rsync. That is why bpvps1's `stalwart` / `traefik` / `wordpress` are still in `exclude` in
@@ -297,8 +298,8 @@ org variable exists for a **different repo's** deploy workflow. The org holds ex
 > `vars\.([A-Z_]+)` match reads that as a live reference and keeps a dead variable alive forever.
 > The comment is accurate history — leave it; just don't count it.
 
-> `booking-system`'s deploy runs `db:migrate && db:seed`, and **`booking-staging` carries the real
-> data** — so exercise that deploy on `main`, not `staging`.
+> `booking-system`'s deploy runs `db:migrate && db:seed` on either branch, and **both instances
+> hold real data**. `staging` goes first; the deploy snapshots each database before it migrates.
 
 > **Seven secrets referenced by app workflows do not exist anywhere** (checked repo-level, and every
 > environment, as both secret and variable). Each is silently written as an empty value into the

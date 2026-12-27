@@ -200,7 +200,7 @@ the agent's scrape owns and would rename to `exported_job`.
 
 > **booking-staging and booking-prod are one compose file deployed twice.** Their service keys
 > are identical; only `container` and `compose_project` tell them apart. Filter on one of those,
-> never on `compose_service` alone — `booking-staging` is the instance with the real data.
+> never on `compose_service` alone — `booking-prod` is the one the live studios are on.
 
 ## Metrics: the allowlist
 

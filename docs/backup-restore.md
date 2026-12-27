@@ -32,7 +32,7 @@ check never reads as "everything is backed up". The only tool for those hosts is
 
 | Host | Targets |
 |---|---|
-| bpvps2 | `booking-staging` (every studio's real member and booking data, #26), `booking-prod` (seed data today; declared so deploys can snapshot it before migrating, #30), `traefik-certs` (#28) |
+| bpvps2 | `booking-staging` (every studio's real member and booking data, #26), `booking-prod` (the live studios; deploys also snapshot it before migrating, #30), `traefik-certs` (#28) |
 | bpvps1 | `mail-store` (all mail, all three domains — **stops Stalwart for a few seconds nightly**, see [The mail store](#the-mail-store), #29), `bulwark-settings`, `bulwark-admin`, `bulwark-admin-state`, `traefik-certs` (#28) |
 
 > **`wordpress` left bpvps1's targets in 2026-10** when the Kaiteki blog was retired
@@ -146,8 +146,8 @@ ran. Set it above what an *empty* instance of the same thing measures:
 
 | Target | Measured | Floor |
 |---|---|---|
-| booking-staging | 2026-09-13: live 327,605 B · schema only 255,569 B · booking-prod (seed data) 282,750 B | `280K` (286,720 B) |
-| booking-prod | 2026-09-14: live (seed data) 282,750 B · schema only 255,416 B | `256K` (262,144 B) — catches a schema with nothing in it, **not** a lost seed row; raise it once a studio is on prod |
+| booking-staging | 2026-12-27: live 20,756,724 B · 2026-09-13: schema only 255,569 B | `256K` (262,144 B) — set while it held seed data only: catches a schema with nothing in it, **not** lost studios; due a raise |
+| booking-prod | 2026-12-27: live 22,143,124 B · 2026-09-14: schema only 255,416 B | `256K` (262,144 B) — the same, and due a raise |
 | wordpress (bpvps1) | 2026-09-14: live 49,037,512 B · posts/postmeta/users/terms alone 18,209,402 B · schema only 66,830 B | `16M` |
 | mail-store | 2026-09-14: 7.3G (7,865,384,960 B allocated) — 6.1G `.blob` (message bodies), 1.1G `.sst`; an empty store is a few MB | `4G` |
 | bulwark-settings | 2026-09-14: 92K, 22 files | `32K` |

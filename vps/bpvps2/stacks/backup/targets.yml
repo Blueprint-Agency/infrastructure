@@ -20,16 +20,16 @@
 # Runbook: docs/backup-restore.md.
 
 targets:
-  # The staging instance. Wiped 2026-09-16 for the Clerk removal (booking-system #121):
-  # a fresh database, seed data only, like booking-prod. Covers booking_staging_pgdata.
+  # The staging instance. It holds REAL studio and member data: treat its dumps as personal
+  # data, like production's. (It was wiped on 2026-09-16 for the Clerk removal,
+  # booking-system #121, and held seed data only for a while after.) Covers
+  # booking_staging_pgdata.
   # role must be the owner (superuser): as booking_app, RLS makes pg_dump omit every
   # tenant's rows and still exit 0. The job checks.
   #
-  # Floor, measured 2026-09-16: after the wipe, 277,024 B; --schema-only (2026-09-13)
-  # 255,569 B. The old 280K floor sat above the wiped size and refused the deploy's
-  # pre-migration snapshot. 256K (262,144 B), as booking-prod: it catches a database
-  # left with its schema and nothing else, NOT a lost seed row. Raise it once staging
-  # holds studios again.
+  # Floor: set for the wiped database of 2026-09-16 (277,024 B; --schema-only 255,569 B), so
+  # it catches a database left with its schema and nothing else, NOT one that lost its
+  # studios. The dump measured 20,756,724 B on 2026-12-27: the floor is due a raise.
   - name: booking-staging
     kind: postgres
     container: booking-db-staging
@@ -39,13 +39,12 @@ targets:
     # stripe_payments is the payments table.
     drill_tables: [tenants, clients, bookings, client_packages, stripe_payments]
 
-  # The production instance. Seed data only today -- but booking-system's deploy snapshots
-  # the instance it is about to migrate (#30), and a production migration cannot be made
-  # reversible by a snapshot of a target that does not exist. Covers booking_prod_pgdata.
+  # The production instance: the live studios. booking-system's deploy also snapshots the
+  # instance it is about to migrate (#30). Covers booking_prod_pgdata.
   #
-  # Floor, measured 2026-09-14: live (seed data) 282,750 B; --schema-only 255,416 B. 256K
-  # (262,144 B) is the one gap there is: it catches a database left with its schema and
-  # nothing else, NOT a lost seed row. Raise it above the seed size once a studio is on prod.
+  # Floor: set on 2026-09-14, when this held seed data only (282,750 B; --schema-only
+  # 255,416 B), so it catches a database left with its schema and nothing else, NOT one that
+  # lost its studios. The dump measured 22,143,124 B on 2026-12-27: the floor is due a raise.
   - name: booking-prod
     kind: postgres
     container: booking-db-prod
@@ -54,10 +53,11 @@ targets:
     floor: 256K
     drill_tables: [tenants, clients, bookings, client_packages, stripe_payments]
 
-  # Traefik's ACME account key and issued certificates: acme.json (letsencrypt, DNS-01 for
-  # teeko.ai) and acme-tls.json (le-tls, the reservetoday.app booking names). Re-issued if
-  # lost, but only within Let's Encrypt's rate limits. 92K live (2026-09-14), two ~41 KB
-  # stores; an empty volume is 4K, and 32K is both stores holding more than an account key.
+  # Traefik's ACME account key and issued certificates: acme-tls.json (le-tls, the
+  # reservetoday.app booking names). Re-issued if lost, but only within Let's Encrypt's rate
+  # limits. 120K live (2026-12-27), of which acme-tls.json is 28K: the rest is a .bak copy and
+  # acme.json, left by the DNS-01 resolver this host no longer has. An empty volume is 4K.
+  # Delete the two leftovers and the volume sits on this floor: lower it in the same change.
   - name: traefik-certs
     kind: volume
     volume: infra_traefik-letsencrypt
