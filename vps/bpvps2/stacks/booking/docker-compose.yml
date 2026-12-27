@@ -37,6 +37,10 @@ x-logging: &logging
 
 services:
   booking-be:
+    # Memory, CPU and process limits, per instance: limits.prod.yml / limits.staging.yml.
+    extends:
+      file: limits.${ENV_NAME}.yml
+      service: booking-be
     # staging branch -> :staging, main branch -> :latest. The deploy workflow
     # writes IMAGE_TAG into this stack's .env, so the file always matches the
     # image CI just pushed.
@@ -45,6 +49,11 @@ services:
     container_name: booking-be-${ENV_NAME}
     restart: unless-stopped
     logging: *logging
+    # A plain Node server on port 4000 needs no capability, as root or as the `node` user.
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
     env_file: .env.booking-be
     healthcheck:
       # Verifies the API serves AND can reach Postgres. Lets `compose up --wait`
@@ -97,10 +106,29 @@ services:
       - booking-network
 
   db-booking:
-    image: postgres:16-alpine
+    extends:
+      file: limits.${ENV_NAME}.yml
+      service: db-booking
+    # Version AND digest, so a deploy never moves the database by itself. A minor bump restarts
+    # Postgres (seconds); read the release notes for REINDEX advice first. Stay on `-alpine`:
+    # this data was sorted by musl, which compares bytes, and glibc would order text differently
+    # under the same collation name -- every text index would need rebuilding.
+    image: postgres:16.16-alpine@sha256:e7642ac3e515e24afb33f63eb6a21f3326e4c0ae6110129f5ef206ee48502c93
     container_name: booking-db-${ENV_NAME}
     restart: unless-stopped
     logging: *logging
+    # What the image's entrypoint does as root before it becomes `postgres`: own and chmod the
+    # data directory (CHOWN, FOWNER, DAC_OVERRIDE to look inside it), then switch user.
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    cap_add:
+      - CHOWN
+      - DAC_OVERRIDE
+      - FOWNER
+      - SETGID
+      - SETUID
     # Query-level statistics for Grafana Database Observability (booking-system#166), read
     # by the db-observability stack beside this one. All four are startup settings, so a
     # change here restarts Postgres -- the next booking deploy's `compose up` recreates a

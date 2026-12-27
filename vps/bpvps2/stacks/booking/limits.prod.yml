@@ -1,0 +1,27 @@
+# What booking-prod may take of the host: 1 vCPU, 3.9 GB, 2 GB swap, shared with staging,
+# Traefik and the agents. Pulled into docker-compose.yml by `extends`, picked by ENV_NAME.
+#
+# Ceilings, not expectations, and they add up to more than the host has: production is given
+# room to grow into, staging (limits.staging.yml) is given less, a smaller share when both
+# want the CPU, and is the first to go if the host itself runs out.
+#
+# Measured 2026-12-28, peak since start: backend 240 MB, Postgres 339 MB (file cache included),
+# 44 and 34 processes and threads.
+services:
+  booking-be:
+    # A studio archive is held in memory while it is imported, twice over for a moment. Node
+    # sizes its heap from mem_limit: about half of it.
+    mem_limit: 2048m
+    memswap_limit: 3072m
+    mem_reservation: 512m
+    # Cannot exceed the host's CPU count -- Docker refuses to start the container.
+    cpus: 1.0
+    cpu_shares: 2048
+    pids_limit: 512
+  db-booking:
+    mem_limit: 1024m
+    mem_reservation: 384m
+    cpus: 1.0
+    cpu_shares: 2048
+    # One process per connection: 100 connections, the workers, and room for `docker exec`.
+    pids_limit: 256

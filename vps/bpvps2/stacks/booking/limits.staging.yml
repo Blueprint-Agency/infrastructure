@@ -1,0 +1,19 @@
+# What booking-staging may take of the host. The reasoning is in limits.prod.yml.
+#
+# A large studio archive may not fit here: importing one kills staging's backend, not
+# production's.
+services:
+  booking-be:
+    mem_limit: 1024m
+    memswap_limit: 1536m
+    # Not lower: a start compiles for ~20 s of CPU, and the deploy waits 90 s for healthy.
+    cpus: 0.9
+    cpu_shares: 512
+    pids_limit: 256
+    oom_score_adj: 500
+  db-booking:
+    mem_limit: 512m
+    cpus: 0.75
+    cpu_shares: 512
+    pids_limit: 256
+    oom_score_adj: 300
