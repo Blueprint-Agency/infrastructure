@@ -10,7 +10,9 @@
 # instances is keyed off ${ENV_NAME}, so the stacks share nothing but Traefik:
 #   containers  booking-be-<env> / booking-db-<env>
 #   volume      booking_<env>_pgdata
-#   network     booking-<env>-network
+#   network     booking-<env>-network, and proxy-<env> (shared with Traefik)
+#
+# The limits in front of both APIs are ../traefik/dynamic/booking.yml, by hostname.
 #
 # The SERVICE name stays `db-booking` in both, so DATABASE_URL is identical
 # either side (`postgres://...@db-booking:5432/...`) — service DNS resolves
@@ -70,7 +72,7 @@ services:
         condition: service_healthy
     labels:
       - "traefik.enable=true"
-      - "traefik.docker.network=proxy"
+      - "traefik.docker.network=proxy-${ENV_NAME}"
       # One hostname. There used to be a second, `BOOKING_FQDN_ALIAS`, so that a
       # rename could overlap — the new name serving a valid certificate before
       # anything was repointed at it, the old name still answering until nothing
@@ -164,8 +166,11 @@ volumes:
     name: booking_${ENV_NAME}_pgdata
 
 networks:
+  # This instance's own way to Traefik: the two backends share no network, so neither can
+  # call the other except as the internet does. Created by the traefik stack.
   proxy:
     external: true
+    name: proxy-${ENV_NAME}
   booking-network:
     name: booking-${ENV_NAME}-network
     driver: bridge
