@@ -80,6 +80,9 @@ services:
     # docs/monitoring.md; these are ceilings, not the expected figure.
     cpus: 0.5
     mem_limit: 384m
+    pids_limit: 128
+    security_opt:
+      - no-new-privileges:true
 
   # The textfile probes (#25): restart counts, Postgres connections, Tailscale key expiry and --
   # on this host only -- bpvps1's mail ports. Writes *.prom into the textfile volume the agent
@@ -119,6 +122,9 @@ services:
       - textfile:/textfile
     cpus: 0.1
     mem_limit: 64m
+    pids_limit: 128
+    security_opt:
+      - no-new-privileges:true
 
 volumes:
   alloy_data:

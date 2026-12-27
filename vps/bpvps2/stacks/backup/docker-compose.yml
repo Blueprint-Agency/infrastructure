@@ -28,6 +28,14 @@ services:
       options:
         max-size: "10m"
         max-file: "3"
+    # Guard rails around the scheduler and restic, on a host that serves the booking API. Peak
+    # 168 MB and 16 processes (2026-12-28). The dumps themselves run in the database containers
+    # and the volume reads in throwaway ones, under their own limits or none.
+    mem_limit: 768m
+    cpu_shares: 512
+    pids_limit: 256
+    security_opt:
+      - no-new-privileges:true
     environment:
       TZ: Asia/Kuala_Lumpur
       BACKUP_HOST: bpvps2

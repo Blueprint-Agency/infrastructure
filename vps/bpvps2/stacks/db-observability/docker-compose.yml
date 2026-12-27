@@ -56,6 +56,15 @@ services:
     # Guard rails on a 1 vCPU / 4 GB host that serves the booking API.
     cpus: 0.25
     mem_limit: 256m
+    pids_limit: 128
+    # A client of two databases and of Grafana Cloud: it reads nothing of the host, so it runs as
+    # the image's own user, which owns the storage path. As root WITHOUT capabilities it could
+    # not write there and would exit at start: the two lines go together.
+    user: alloy
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
 
 networks:
   # Created by the booking stacks. `compose up` refuses a missing external network, so this
