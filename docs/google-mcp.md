@@ -54,8 +54,7 @@ The script then reads real data from each API and adds the four servers to Claud
 
 ### 4. Restart Claude Code
 
-Type `/mcp`. All four should say connected. The first start can time out while the packages
-download; reconnect it from `/mcp`.
+Type `/mcp`. All four should say connected. If one timed out, reconnect it from `/mcp`.
 
 ## If something fails
 
@@ -71,6 +70,9 @@ python scripts/setup-google-mcp.py --check
 | `The login is missing: …` | A box was not ticked. Run step 3 again |
 | `Missing program: …` | Step 1, then open a new terminal |
 | A client is not in the list | The agency account has no access to it. The client has to grant it in GA4, Search Console, Tag Manager or Ads |
+| `… has not been used in project … or it is disabled` | That API is switched off in our Google Cloud project. Open the link in the message and click **Enable**, once for everyone |
+| `Version v… is deprecated` on Ads | Raise `ADS_API` at the top of the script |
+| `gtm-mcp-server` never connects, with `ENOENT … _npx … package.json` | Its download was cut off. Delete the folder named in the message and run step 3 again |
 | `… only approved for use with test accounts` on Ads | See "Google Ads access" |
 
 Claude Code saying "connected" only means the program started. `--check` is the real test.
@@ -84,9 +86,13 @@ more after publishing, because a login made before it keeps its 7-day limit.
 
 ### Google Ads access
 
-Google approves the Cloud project for Ads data separately from the login. Without that approval it
-lists the accounts but refuses their data. Apply on the
+Google approves the Cloud project for Ads data separately from the login. Ours can read real client
+campaigns (checked 2027-01-01). If that stops, it lists the accounts but refuses their data; apply on the
 [Google Ads API page](https://console.cloud.google.com/apis/api/googleads.googleapis.com/overview?project=claude-490414).
+
+Clients share their Ads accounts with the agency login directly, not through our manager account
+(`2119663229`, which has none under it). Do not set `GOOGLE_ADS_LOGIN_CUSTOMER_ID` to it: Google then
+refuses every client.
 
 ## What the login can do
 

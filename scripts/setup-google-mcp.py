@@ -19,8 +19,7 @@ import urllib.request
 from pathlib import Path
 
 PROJECT = "claude-490414"
-ADS_MANAGER_ID = "2119663229"
-ADS_API = "v22"
+ADS_API = "v26"  # Google retires each version after about a year; google-ads-mcp 0.0.7 uses v26 too
 CLIENT_FILE = Path.home() / ".config" / "google-ads" / "client.json"
 
 AUTH = "https://www.googleapis.com/auth/"
@@ -137,16 +136,25 @@ def check(token):
 
     # Listing accounts works even while Google restricts the project to test accounts,
     # so the Ads check has to read a real client's data.
-    customers = f"https://googleads.googleapis.com/{ADS_API}/customers"
-    manager = {"login-customer-id": ADS_MANAGER_ID}
-    data, error = call(f"{customers}/{ADS_MANAGER_ID}/googleAds:search", token, headers=manager, body={
-        "query": "SELECT customer_client.id, customer_client.descriptive_name FROM customer_client "
-                 "WHERE customer_client.manager = FALSE AND customer_client.status = 'ENABLED'"})
-    clients = [r["customerClient"] for r in (data or {}).get("results", [])]
-    if clients:
-        _, error = call(f"{customers}/{clients[0]['id']}/googleAds:search", token, headers=manager,
-                        body={"query": "SELECT campaign.id FROM campaign LIMIT 1"})
-    report("Ads", [c.get("descriptiveName", c["id"]) for c in clients], error)
+    # Clients share their accounts with the agency login directly, not through our manager account.
+    # Sending a login-customer-id makes Google refuse every one of them.
+    ads = f"https://googleads.googleapis.com/{ADS_API}"
+    data, error = call(f"{ads}/customers:listAccessibleCustomers", token)
+    names, refusal = [], None
+    for resource in (data or {}).get("resourceNames", []):
+        found, problem = call(f"{ads}/{resource}/googleAds:search", token, body={
+            "query": "SELECT customer.descriptive_name, customer.manager FROM customer"})
+        if not problem:
+            customer = found["results"][0]["customer"]
+            if customer.get("manager"):
+                continue
+            _, problem = call(f"{ads}/{resource}/googleAds:search", token, body={
+                "query": "SELECT campaign.id FROM campaign LIMIT 1"})
+        if problem:
+            refusal = problem  # closed accounts stay in the list and always refuse
+        else:
+            names.append(customer.get("descriptiveName", resource))
+    report("Ads", names, error or (None if names else refusal))
     return all(results)
 
 
@@ -167,11 +175,18 @@ def register(creds):
             ["npx", "-y", "google-tag-manager-mcp-server@7.0.0"]),
         "google-ads-mcp": (
             {"GOOGLE_APPLICATION_CREDENTIALS": adc, "GOOGLE_PROJECT_ID": PROJECT,
-             "GOOGLE_CLOUD_PROJECT": PROJECT, "GOOGLE_ADS_LOGIN_CUSTOMER_ID": ADS_MANAGER_ID},
+             "GOOGLE_CLOUD_PROJECT": PROJECT},
             ["uvx", "google-ads-mcp==0.0.7"]),
     }
     claude = tool("claude")
     for name, (env, command) in servers.items():
+        # Download now. Claude Code gives a server 30 seconds to start, and stopping npx halfway
+        # through a download leaves a broken cache that fails on every later start.
+        package = command[-1]
+        fetch = (["npx", "-y", f"--package={package}", "--", "node", "--version"] if command[0] == "npx"
+                 else ["uvx", "--from", package, "python", "--version"])
+        if subprocess.run([tool(fetch[0]), *fetch[1:]], capture_output=True).returncode:
+            sys.exit(f"Could not download {package}. Check the internet connection and run this again.")
         subprocess.run([claude, "mcp", "remove", name, "-s", "user"], capture_output=True)
         flags = [part for key, value in env.items() for part in ("-e", f"{key}={value}")]
         result = subprocess.run([claude, "mcp", "add", "--scope", "user", name, *flags, "--", *command],
