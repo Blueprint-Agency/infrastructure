@@ -45,6 +45,9 @@ cp .env.example .env            # credentials — ask @chriskke
 cp .mcp.json.example .mcp.json  # MCP tokens; Claude Code starts the servers automatically
 ```
 
+**GA4, Search Console, Tag Manager, Google Ads**: one script sets up all four MCP servers. Follow
+[docs/google-mcp.md](docs/google-mcp.md).
+
 **SSH**: ask @chriskke for the host entries. Every Blueprint host alias is prefixed `bp-`, logs in as
 `deploy`, and uses `~/.ssh/infra_ed25519`.
 

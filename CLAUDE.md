@@ -40,6 +40,9 @@ Shared across both, with **no** per-account split:
 The configured servers, the account-suffix rule, and the scoped-binary rule all live in
 `.mcp.json.example` (`_comment_*` keys). Read that, not a copy of it.
 
+**GA4, Search Console, Tag Manager and Google Ads** are the exception: user-scope servers sharing
+one Google login, set up by `scripts/setup-google-mcp.py`. Guide: `docs/google-mcp.md`.
+
 **Deliberately not MCP servers.** **GitHub** — `curl` + REST with the `.env` PAT covers repos,
 secrets and environments in ~4 calls; an MCP adds ~90 tools. **Tailscale** — no official server
 exists and the community ones are unsupported. **`hostinger-{dns,domains,hosting,mail,reach}`** —
