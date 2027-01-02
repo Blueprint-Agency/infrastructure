@@ -31,6 +31,8 @@ services:
       - "traefik.http.routers.dashboard.entrypoints=websecure"
       - "traefik.http.routers.dashboard.tls.certresolver=letsencrypt"
       - "traefik.http.routers.dashboard.middlewares=auth"
+      # From the GitHub secret of the same name (rotated 2027-01-02). A changed secret reaches
+      # this host only when this stack deploys, i.e. on a push that touches this folder.
       - "traefik.http.middlewares.auth.basicauth.users=${TRAEFIK_DASHBOARD_AUTH}"
       - "traefik.http.routers.http-catchall.rule=hostregexp(`.+`)"
       - "traefik.http.routers.http-catchall.entrypoints=web"
