@@ -94,6 +94,19 @@ drill_tables() {
     END { if (bad) exit 1; print out }'
 }
 
+# keep_count <targets.yml> <name>  ->  how many snapshots of that target to keep; 10 unless
+# the target declares `keep`. Anything but a whole number from 1 up is refused: restic reads
+# a 0 as "no rule", and a typo must not decide what is deleted.
+keep_count() {
+  # yq prints `null` for a target without `keep`, and nothing at all for an unknown target.
+  _keep=$(NAME="$2" yq -r '.targets[] | select(.name == strenv(NAME)) | .keep' "$1") || return 1
+  case $_keep in
+    null) _keep=10 ;;
+    '' | 0* | *[!0-9]*) echo "keep_count: target '$2': keep '$_keep' is not a whole number from 1 up" >&2; return 1 ;;
+  esac
+  echo "$_keep"
+}
+
 # count_sql <postgres|mysql> <tables>  ->  one query returning "<table> <count>" rows
 count_sql() {
   case $1 in

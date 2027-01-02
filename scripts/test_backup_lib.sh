@@ -132,6 +132,20 @@ ok   'a target without drill tables is refused' 1 drill_tables "$TMP/drill.yml" 
 says 'the refusal names the target'       'wp-db' drill_tables "$TMP/drill.yml" wp-db
 ok   'a table name that is not an identifier is refused' 1 drill_tables "$TMP/drill.yml" evil
 
+# ── keep: how many snapshots survive a prune, 10 unless the target says otherwise ─────
+cat > "$TMP/keep.yml" <<'YML'
+targets:
+  - {name: mail, keep: 1}
+  - {name: plain}
+  - {name: zero, keep: 0}
+  - {name: word, keep: all}
+YML
+says 'a declared keep'                    '1' keep_count "$TMP/keep.yml" mail
+says 'no keep means 10'                   '10' keep_count "$TMP/keep.yml" plain
+ok   'keep 0 is refused'                  1 keep_count "$TMP/keep.yml" zero
+ok   'a keep that is not a number is refused' 1 keep_count "$TMP/keep.yml" word
+ok   'an unknown target has no keep'      1 keep_count "$TMP/keep.yml" ghost
+
 # The count query each engine understands: one row per table, "<table> <count>".
 says 'postgres count query'  "select 'tenants', count(*) from \"tenants\" union all select 'clients', count(*) from \"clients\"" count_sql postgres 'tenants clients'
 says 'mysql count query'     "select 'wp_posts', count(*) from \`wp_posts\` union all select 'wp_users', count(*) from \`wp_users\`" count_sql mysql 'wp_posts wp_users'

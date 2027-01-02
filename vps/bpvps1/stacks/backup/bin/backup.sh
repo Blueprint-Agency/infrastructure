@@ -30,6 +30,10 @@ log() { printf '%s [backup] %s\n' "$(date '+%F %T %Z')" "$*"; }
 lines=$(load_targets "$BACKUP_TARGETS") || exit 2
 names=$(target_names "$lines")
 selected=$(select_targets "$names" "$@") || exit 2
+# A run that names its targets -- a deploy, an import, a restore -- is on demand. Its database
+# snapshots carry a second tag, so the prune counts them apart from the nightly ones and a day
+# of many deploys cannot push out the nights. Looking a snapshot up by target finds both.
+if [ $# -gt 0 ]; then on_demand=",on-demand"; else on_demand=""; fi
 
 # One run at a time. Two would share scratch paths -- and a second run ending would start a
 # mail server the first had stopped, mid-snapshot, making that snapshot a live read.
@@ -180,7 +184,7 @@ EOF
       bytes=$("dump_$kind" "$name" "$container" "$database" "$role" "$dir") || return 1
       check_floor "$name" "$bytes" "$floor" || return 1
       log "$name: snapshot ($bytes bytes)" >&2
-      restic backup --host "$BACKUP_HOST" --tag "$name" "$dir" >&2 || return 1
+      restic backup --host "$BACKUP_HOST" --tag "$name$on_demand" "$dir" >&2 || return 1
       ;;
     volume)
       bytes=$(volume_bytes "$volume") || return 1
@@ -196,12 +200,13 @@ EOF
       ;;
   esac
 
-  # --keep-within 7d: every snapshot of the last week survives, not just the newest of each day.
-  # Without it, a second deploy's pre-migration snapshot forgets the first one's the same day --
-  # the one that made the first migration reversible.
-  log "$name: pruning -- everything from 7 days, then 7 daily / 4 weekly / 6 monthly" >&2
+  # The newest few (`keep` in targets.yml, 10 by default) of each tag group: for a database,
+  # that many nightly and that many on-demand. Runs only after this snapshot succeeded, so
+  # with `keep: 1` the old copy goes only once the new one is in R2.
+  keep=$(keep_count "$BACKUP_TARGETS" "$name") || return 1
+  log "$name: pruning -- keeping the newest $keep, nightly and on-demand counted apart" >&2
   restic forget --host "$BACKUP_HOST" --tag "$name" --group-by host,tags \
-    --keep-within 7d --keep-daily 7 --keep-weekly 4 --keep-monthly 6 --prune >&2 || return 1
+    --keep-last "$keep" --prune >&2 || return 1
 
   rm -rf "$dir"
   echo "$bytes"
