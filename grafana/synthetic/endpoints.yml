@@ -100,13 +100,6 @@ endpoints:
     path: /health
     frequency: 2m
 
-  # The dashboard router exists, but the name has no DNS record (checked 2026-09-14), so
-  # nothing outside can reach it. Probing would be a permanently failing check. If a record
-  # is ever added, remove the skip -- and expect a 401 from the basic-auth middleware.
-  # (bpvps2's Traefik has no dashboard.)
-  traefik-bpvps1.teeko.ai:
-    skip: router exists but the name has no DNS record -- not public
-
 # ── Off-platform names ───────────────────────────────────────────────────────────────────────
 # booking-system's two frontends are Next.js apps on Vercel (booking-system/docs/md/deployment.md),
 # so no Traefik router on bpvps1 or bpvps2 mentions them and nothing here can derive them.

@@ -84,7 +84,7 @@ is added in its UI.
 
 | Container | Image | Domain |
 |---|---|---|
-| traefik | traefik:v3.3 | traefik-bpvps1.teeko.ai |
+| traefik | traefik:v3.3 | — (no dashboard since 2027-01-02) |
 | kaiteki | blueprintagency/kaiteki-main-old:latest | kaiteki.my, www.kaiteki.my |
 | kaiteki-staging | blueprintagency/kaiteki-web:staging | staging.kaiteki.my |
 | wordpress | wordpress:php8.2-apache | blog.kaiteki.my |
