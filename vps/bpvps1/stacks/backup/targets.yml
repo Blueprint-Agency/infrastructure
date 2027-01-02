@@ -15,7 +15,11 @@ targets:
   # per target only when that target is backed up, so the last ones stay in R2. The
   # stopped wordpress_wp-db-data volume is still on the host.
 
-  # All mail for all three domains: Stalwart's RocksDB store. kind stalwart: the job STOPS
+  # keep: 1 -- by decision (2027-01-02), last night's copy only, replaced every night, because
+  # mail is most of what the bucket holds. A message deleted before last night's run is in no
+  # restic snapshot; Hostinger's weekly VM copies are the only older ones.
+  #
+  # All mail for every domain on this server, in one store: Stalwart's RocksDB store. kind stalwart: the job STOPS
   # `container` for the snapshot, starts it again, and fails the target unless it answers.
   # Why a stop and not an export, how long, and what a failure does to mail:
   # docs/backup-restore.md, "The mail store".
@@ -27,6 +31,7 @@ targets:
     container: stalwart
     volume: stalwart_stalwart-data
     floor: 4G
+    keep: 1
 
   # Bulwark webmail: encrypted per-user settings, one .enc file per user. 92K live
   # (2026-09-14). An empty volume is 4K; 32K is at least seven users' settings.

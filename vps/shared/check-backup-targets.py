@@ -148,6 +148,9 @@ def check_host(host, problems):
         floor = str(t.get("floor") or "")
         if not SIZE.match(floor) or int(floor.rstrip("KMG")) == 0:
             problems.append(f"{where}: {name}: floor {floor!r} is not a size (e.g. 1024, 280K, 1M)")
+        keep = t.get("keep", 10)
+        if type(keep) is not int or keep < 1:
+            problems.append(f"{where}: {name}: keep {keep!r} is not a whole number from 1 up")
         if "drill_tables" in t:
             drill = t["drill_tables"]
             if kind not in ("postgres", "mysql"):

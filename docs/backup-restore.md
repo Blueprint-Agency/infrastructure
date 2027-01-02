@@ -52,7 +52,7 @@ check never reads as "everything is backed up". The only tool for those hosts is
 | Encryption | client-side, restic, with **that host's own** `RESTIC_PASSWORD`. R2 only ever holds ciphertext, and neither host's passphrase opens the other's repository |
 | Credential | an R2 API token with Object Read & Write on **this bucket only** — one token, shared by both hosts (R2 cannot scope a token to a prefix) |
 | Schedule | bpvps2 **03:30**, bpvps1 **04:30** Asia/Kuala_Lumpur, each host's `crontab` in its `backup` stack. Staggered so they do not contend for upload bandwidth; CI refuses two hosts on one start time |
-| Retention | **every** snapshot from the last 7 days, then 7 daily / 4 weekly / 6 monthly, per target; `forget --prune` only after that target's snapshot succeeded. The 7 days (#30) keep an on-demand snapshot — pre-migration, pre-restore — from being forgotten by the next one taken the same day |
+| Retention | the **newest 10** snapshots per target, or the target's own `keep` in `targets.yml`. **`mail-store` keeps 1**, by decision: last night's copy, replaced nightly, so mail deleted before that run is only in Hostinger's weekly VM copies; `forget --prune` only after that target's snapshot succeeded. A database's on-demand snapshots — pre-migration, pre-import, pre-restore — carry a second tag, `on-demand`, and are counted apart: `booking-prod` keeps 10 nightly **and** 10 on-demand. `--tag <target>` finds both |
 
 Every target is its own snapshot, tagged with the target's name and taken with `--host <host>`:
 
@@ -406,7 +406,8 @@ ssh bp-bpvps2 'docker exec backup /app/bin/backup.sh booking-prod'      # exit 3
   if the nightly run holds the lock (bpvps2's, 03:30, takes seconds): re-run the deploy.
 - **The Mindbody import runbook opens with this command** (booking-system
   `docs/md/mindbody-import.md`, #130). The import is why this whole runbook was written.
-- The snapshot is kept at least 7 days, however many are taken after it that day.
+- The snapshot is kept until 10 newer on-demand ones exist. Nightly snapshots do not count
+  towards those 10, but every deploy does.
 
 ## The monthly drill
 
@@ -567,8 +568,8 @@ docker exec backup restic key list          # two keys now; * marks the one in u
 A studio that leaves, or a member's erasure request that must reach backups. restic snapshots
 are immutable and a dump is one file, so rows cannot be cut out of a snapshot: the tenant's
 data leaves the backups when **every snapshot taken before its deletion is forgotten and
-pruned**. Worst case it takes no action at all — 6 months (the monthly retention) — so this
-procedure is what makes it days.
+pruned**. With no action at all that takes 10 more nightly and 10 more on-demand snapshots, and
+with no deploys the on-demand ones never age out; this procedure does it at once.
 
 1. **Delete the tenant in the live database** (booking-system's own procedure). Note the time.
 2. **Snapshot now**: `docker exec backup /app/bin/backup.sh booking-prod` — the first
@@ -578,14 +579,14 @@ procedure is what makes it days.
 
    ```bash
    docker exec backup restic snapshots --host bpvps2 --tag booking-prod   # note the new id
-   docker exec backup restic forget --host bpvps2 --tag booking-prod --group-by host,tags \
+   docker exec backup restic forget --host bpvps2 --tag booking-prod --group-by host \
      --keep-last 1 --dry-run                                                  # read the list
-   docker exec backup restic forget --host bpvps2 --tag booking-prod --group-by host,tags \
+   docker exec backup restic forget --host bpvps2 --tag booking-prod --group-by host \
      --keep-last 1 --prune
    ```
 
-   `--group-by host,tags` is the nightly job's grouping; without it restic groups by path too,
-   and a snapshot with a different path would survive as its own group. Staging has no
+   `--group-by host`, **not** the nightly job's `host,tags`: that one counts nightly and
+   on-demand snapshots apart, and would leave an old one of each. Staging has no
    snapshots: delete the tenant in its live database and it is gone.
 
    **This deletes all restore history for that instance**, every studio's, not just the

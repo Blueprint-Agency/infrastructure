@@ -352,6 +352,16 @@ expect("drill_tables on a volume target fails", repo(H1, {
          "drill_tables": ["x"]}]}),
 }), 1, "drill_tables")
 
+# keep: how many snapshots of the target survive a prune. Optional; it decides what is deleted.
+for keep, rc in [(1, 0), (10, 0), (0, 1), (-1, 1), ("all", 1), (True, 1)]:
+    expect(f"keep: {keep!r}", repo(H1, {
+        "vps/h1/stacks/app/docker-compose.yml": DB_COMPOSE,
+        "vps/h1/stacks/backup/targets.yml": json.dumps({
+            "targets": [{"name": "db", "kind": "postgres", "container": "app-db", "database": "d",
+                         "role": "postgres", "floor": "1K", "keep": keep}],
+            "skip": [{"volume": "web-assets", "reason": "r"}]}),
+    }), rc, *(["keep"] if rc else []))
+
 # stalwart: the mail store. The job stops the named container, so both must be real -- a
 # container no compose defines is a store the job would read while it is still running.
 MAIL_COMPOSE = """
