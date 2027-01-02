@@ -203,8 +203,8 @@ Timezone: **Asia/Kuala_Lumpur**.
 > ⚠️ **A Cloudflare token cannot span accounts, and Traefik reads `CF_DNS_API_TOKEN`
 > process-wide.** Since 2026-11-27 the org secret `CF_DNS_API_TOKEN` is a **Blueprint** token
 > (DNS Write + Zone Read on every zone of the Blueprint account, teeko.ai included), live on
-> vps3. bpvps1 still runs the old Teeko token until its traefik stack next deploys;
-> only its `traefik-bpvps1.teeko.ai` dashboard (no DNS record) depends on it. **bpvps2 gets no
+> vps3. bpvps1 still has the old Teeko token in its traefik `.env`, and nothing depends on it:
+> the dashboard was its only user and was removed on 2027-01-02. **bpvps2 gets no
 > Cloudflare token and no dashboard** since December 2026 (`omit_env` in `vps/hosts.json`): its
 > one resolver is `le-tls`. The history
 > below is from before that: bpvps2's token was a **Teeko** token (teeko.ai only), so DNS-01 there could not

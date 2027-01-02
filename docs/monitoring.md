@@ -362,8 +362,7 @@ redirects followed, **fail on plain HTTP**, 10 s timeout, labels `host`, `cadenc
 creates, updates, and deletes a managed check whose router is gone; a hand-made check is never
 touched.
 
-**Skipped:** `traefik-bpvps1.teeko.ai` — the dashboard router exists but the name has no DNS record
-(2026-09-14), so nothing outside can reach it. bpvps2's Traefik has no dashboard.
+**Skipped:** none. Neither bpvps1's Traefik (since 2027-01-02) nor bpvps2's has a dashboard.
 
 **Probed somewhere other than `/`:** `api.dev.reservetoday.app` and `api.reservetoday.app` are
 probed at **`/health`**. `/` answers 200 from Hono without touching Postgres, so a backend whose

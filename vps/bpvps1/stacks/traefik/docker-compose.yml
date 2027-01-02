@@ -4,7 +4,7 @@ services:
     container_name: traefik
     restart: unless-stopped
     command:
-      - "--api.dashboard=true"
+      # No dashboard here, as on bpvps2: removed 2027-01-02, its login was public in git history.
       - "--providers.docker=true"
       - "--providers.docker.exposedbydefault=false"
       # File provider supplies the Stalwart/Bulwark routes + the shared mail cert.
@@ -47,12 +47,6 @@ services:
       - /root/stacks/stalwart/certs:/certs:ro
     labels:
       - "traefik.enable=true"
-      - "traefik.http.routers.dashboard.rule=Host(`traefik-bpvps1.${BASE_DOMAIN}`)"
-      - "traefik.http.routers.dashboard.service=api@internal"
-      - "traefik.http.routers.dashboard.entrypoints=websecure"
-      - "traefik.http.routers.dashboard.tls.certresolver=letsencrypt"
-      - "traefik.http.routers.dashboard.middlewares=auth"
-      - "traefik.http.middlewares.auth.basicauth.users=${TRAEFIK_DASHBOARD_AUTH}"
       - "traefik.http.routers.http-catchall.rule=hostregexp(`.+`)"
       - "traefik.http.routers.http-catchall.entrypoints=web"
       - "traefik.http.routers.http-catchall.middlewares=redirect-to-https"
