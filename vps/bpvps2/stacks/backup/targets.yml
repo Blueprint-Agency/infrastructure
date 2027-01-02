@@ -20,25 +20,6 @@
 # Runbook: docs/backup-restore.md.
 
 targets:
-  # The staging instance. It holds REAL studio and member data: treat its dumps as personal
-  # data, like production's. (It was wiped on 2026-09-16 for the Clerk removal,
-  # booking-system #121, and held seed data only for a while after.) Covers
-  # booking_staging_pgdata.
-  # role must be the owner (superuser): as booking_app, RLS makes pg_dump omit every
-  # tenant's rows and still exit 0. The job checks.
-  #
-  # Floor: set for the wiped database of 2026-09-16 (277,024 B; --schema-only 255,569 B), so
-  # it catches a database left with its schema and nothing else, NOT one that lost its
-  # studios. The dump measured 20,756,724 B on 2026-12-27: the floor is due a raise.
-  - name: booking-staging
-    kind: postgres
-    container: booking-db-staging
-    database: yoga-sadhana
-    role: postgres
-    floor: 256K
-    # stripe_payments is the payments table.
-    drill_tables: [tenants, clients, bookings, client_packages, stripe_payments]
-
   # The production instance: the live studios. booking-system's deploy also snapshots the
   # instance it is about to migrate (#30). Covers booking_prod_pgdata.
   #
@@ -49,8 +30,11 @@ targets:
     kind: postgres
     container: booking-db-prod
     database: yoga-sadhana
+    # role must be the owner (superuser): as booking_app, RLS makes pg_dump omit every
+    # tenant's rows and still exit 0. The job checks.
     role: postgres
     floor: 256K
+    # stripe_payments is the payments table.
     drill_tables: [tenants, clients, bookings, client_packages, stripe_payments]
 
   # Traefik's ACME account key and issued certificates: acme-tls.json (le-tls, the
@@ -64,6 +48,10 @@ targets:
     floor: 32K
 
 skip:
+  - volume: booking_staging_pgdata
+    reason: >-
+      The staging instance, not backed up by decision (2027-01-02). It holds real studio and
+      member data, but production is the copy that matters: staging's is imported again if lost.
   - volume: backup_restic_cache
     reason: >-
       restic's local index cache; rebuilt from the repository in R2 on the next run. Also holds

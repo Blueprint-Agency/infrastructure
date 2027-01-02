@@ -32,7 +32,7 @@ check never reads as "everything is backed up". The only tool for those hosts is
 
 | Host | Targets |
 |---|---|
-| bpvps2 | `booking-staging` (every studio's real member and booking data, #26), `booking-prod` (the live studios; deploys also snapshot it before migrating, #30), `traefik-certs` (#28) |
+| bpvps2 | `booking-prod` (the live studios; deploys also snapshot it before migrating, #30), `traefik-certs` (#28). **Not `booking-staging`**, by decision since 2027-01-02: its data is imported again if lost |
 | bpvps1 | `mail-store` (all mail, all three domains — **stops Stalwart for a few seconds nightly**, see [The mail store](#the-mail-store), #29), `bulwark-settings`, `bulwark-admin`, `bulwark-admin-state`, `traefik-certs` (#28) |
 
 > **`wordpress` left bpvps1's targets in 2026-10** when the Kaiteki blog was retired
@@ -64,8 +64,7 @@ Every target is its own snapshot, tagged with the target's name and taken with `
 | `stalwart` | `/volumes/<volume>/…`, the same — but read while `container` is **stopped** ([The mail store](#the-mail-store)) |
 
 > **Target names are the snapshot tags and scratch paths**, and CI refuses two targets with one
-> name. `booking-staging` and `booking-prod` can therefore never share a tag, a scratch path or
-> a retention group — on the host where one of them holds the real data.
+> name. Two targets can therefore never share a tag, a scratch path or a retention group.
 
 > **The dump runs as the database's owner role, never as `booking_app`.** `booking_app` is
 > subject to Row-Level Security, and `pg_dump` as that role dumps every table with no tenant's
@@ -83,9 +82,9 @@ plus a deploy — never a new script, never a change to `deploy-infra.yml`.
 
 ```yaml
 targets:
-  - name: booking-staging      # snapshot tag; lowercase, digits, -
+  - name: booking-prod         # snapshot tag; lowercase, digits, -
     kind: postgres             # postgres | mysql | volume
-    container: booking-db-staging
+    container: booking-db-prod
     database: yoga-sadhana
     role: postgres             # the OWNER; superuser, or RLS silently empties the dump
     floor: 280K                # bytes, or K / M / G
@@ -146,8 +145,7 @@ ran. Set it above what an *empty* instance of the same thing measures:
 
 | Target | Measured | Floor |
 |---|---|---|
-| booking-staging | 2026-12-27: live 20,756,724 B · 2026-09-13: schema only 255,569 B | `256K` (262,144 B) — set while it held seed data only: catches a schema with nothing in it, **not** lost studios; due a raise |
-| booking-prod | 2026-12-27: live 22,143,124 B · 2026-09-14: schema only 255,416 B | `256K` (262,144 B) — the same, and due a raise |
+| booking-prod | 2026-12-27: live 22,143,124 B · 2026-09-14: schema only 255,416 B | `256K` (262,144 B) — set while it held seed data only: catches a schema with nothing in it, **not** lost studios; due a raise |
 | wordpress (bpvps1) | 2026-09-14: live 49,037,512 B · posts/postmeta/users/terms alone 18,209,402 B · schema only 66,830 B | `16M` |
 | mail-store | 2026-09-14: 7.3G (7,865,384,960 B allocated) — 6.1G `.blob` (message bodies), 1.1G `.sst`; an empty store is a few MB | `4G` |
 | bulwark-settings | 2026-09-14: 92K, 22 files | `32K` |
@@ -225,14 +223,14 @@ docker exec backup restic snapshots
 
 # Take a snapshot now -- before a production migration or an import
 docker exec backup /app/bin/backup.sh                    # every target, exit 0
-docker exec backup /app/bin/backup.sh booking-staging    # just this one, exit 3 when green
+docker exec backup /app/bin/backup.sh booking-prod       # just this one, exit 3 when green
 
 # Is every target fresh?
 docker exec backup /app/bin/healthcheck.sh
 docker exec backup cat /textfile/backup.prom
 
 # Restore to SCRATCH (the drill): latest snapshot -> throwaway copy -> compared with live
-docker exec backup /app/bin/restore-drill.sh booking-staging              # bpvps2
+docker exec backup /app/bin/restore-drill.sh booking-prod                 # bpvps2
 docker exec backup /app/bin/restore-drill.sh wordpress                    # bpvps1
 docker exec backup /app/bin/restore-drill.sh bulwark-settings <snapshot-id>
 
@@ -240,7 +238,7 @@ docker exec backup /app/bin/restore-drill.sh bulwark-settings <snapshot-id>
 docker logs backup --since 24h
 
 # Restore OVER LIVE -- a different command; the instance name twice. See "Restore to live".
-docker exec backup /app/bin/restore-live.sh booking-staging <snapshot-id> --confirm booking-staging
+docker exec backup /app/bin/restore-live.sh booking-prod <snapshot-id> --confirm booking-prod
 ```
 
 `restore-drill.sh` never writes to anything live; `restore-live.sh` is the only script that
@@ -352,8 +350,8 @@ instance name twice:
 
 ```bash
 ssh bp-bpvps2
-docker exec backup restic snapshots --tag booking-staging        # pick the snapshot
-docker exec backup /app/bin/restore-live.sh booking-staging 4f2a9c1b --confirm booking-staging
+docker exec backup restic snapshots --tag booking-prod           # pick the snapshot
+docker exec backup /app/bin/restore-live.sh booking-prod 4f2a9c1b --confirm booking-prod
 ```
 
 It refuses — before touching anything — when `--confirm` is missing or differs from the target,
@@ -378,10 +376,10 @@ to end in local Docker, not yet run over a real instance):
 After it:
 
 - **The app's connections were cut.** booking-be reconnects on its next query; if it does not,
-  `docker restart booking-be-staging` (or `-prod`).
+  `docker restart booking-be-prod`.
 - **The original database is still there**, as `yoga-sadhana_pre_restore_<stamp>` — anything
   written after step 3 is only in it. Drop it once satisfied:
-  `docker exec booking-db-staging dropdb -U postgres 'yoga-sadhana_pre_restore_<stamp>'`.
+  `docker exec booking-db-prod dropdb -U postgres 'yoga-sadhana_pre_restore_<stamp>'`.
 - Undo the restore: the step-3 snapshot is the newest one; restore it the same way.
 
 ### Other kinds — by hand
@@ -402,9 +400,8 @@ ssh bp-bpvps2 'docker exec backup /app/bin/backup.sh booking-prod'      # exit 3
 ```
 
 - **booking-system's deploy does this itself** (#30): immediately before `db:migrate`, the
-  `deploy-be.yml` job runs `backup.sh booking-<env>` for the instance it is about to migrate —
-  `booking-staging` on the `staging` branch (which holds the real data), `booking-prod` on
-  `main`. Exit 0 or 3 continues; anything else stops the deploy before the migration runs. A
+  `deploy-be.yml` job runs `backup.sh booking-prod` on `main`. A staging deploy migrates with no
+  snapshot, and an import into staging has none either. Exit 0 or 3 continues; anything else stops the deploy before the migration runs. A
   bad schema change is then undone with `restore-live.sh` and that snapshot. It fails with exit 2
   if the nightly run holds the lock (bpvps2's, 03:30, takes seconds): re-run the deploy.
 - **The Mindbody import runbook opens with this command** (booking-system
@@ -417,12 +414,11 @@ Calendar-driven, manual, **first working Monday of the month**, on bpvps2:
 
 ```bash
 ssh bp-bpvps2
-docker exec backup /app/bin/backup.sh booking-prod booking-staging    # a fresh snapshot, exit 3
+docker exec backup /app/bin/backup.sh booking-prod    # a fresh snapshot, exit 3
 docker exec backup /app/bin/restore-drill.sh booking-prod
-docker exec backup /app/bin/restore-drill.sh booking-staging          # the real member data
 ```
 
-Pass is `PASS -- restored row counts match live` on both. Add a row to
+Pass is `PASS -- restored row counts match live`. Add a row to
 [Record of restores](#record-of-restores) with the snapshot ids and the counts, pass or fail.
 The mail equivalent, on bpvps1, is `restore-drill.sh mail-store` (#29) — the inventory diff —
 at a quiet hour, since it pauses nothing but reads all 7 GB.
@@ -495,7 +491,7 @@ The one sanctioned path for member data to reach a laptop. It is **logged on the
 byte leaves**, with who and why:
 
 ```bash
-scripts/pull-dump.sh bp-bpvps2 booking-staging \
+scripts/pull-dump.sh bp-bpvps2 booking-prod \
   --reason "reproduce booking-system#131" \
   --into postgres://postgres:postgres@localhost:5432/booking_restore
 ```
@@ -555,7 +551,7 @@ docker exec backup restic key list          # two keys now; * marks the one in u
 2. GitHub Environment `bpvps2` → secret `RESTIC_PASSWORD` = `$NEW`; `.env`
    `RESTIC_PASSWORD_BPVPS2`. Re-run the deploy for bpvps2.
 3. `docker exec backup restic key list` — `*` is now on the new key. Then
-   `docker exec backup restic key remove <old key id>` and `backup.sh booking-staging`.
+   `docker exec backup restic key remove <old key id>` and `backup.sh booking-prod`.
 4. **bpvps2 only**: the [`manual/` repository](#the-july-2026-dumps-manual) uses the same
    passphrase. Repeat the `key add` / `key remove` with
    `RESTIC_REPOSITORY=${RESTIC_REPOSITORY%/bpvps2}/manual` set, using the old password as
@@ -575,22 +571,22 @@ pruned**. Worst case it takes no action at all — 6 months (the monthly retenti
 procedure is what makes it days.
 
 1. **Delete the tenant in the live database** (booking-system's own procedure). Note the time.
-2. **Snapshot now**: `docker exec backup /app/bin/backup.sh booking-staging` — the first
+2. **Snapshot now**: `docker exec backup /app/bin/backup.sh booking-prod` — the first
    snapshot without the tenant. Confirm the tenant's rows are gone from live, then
-   `restore-drill.sh booking-staging`: its PASS proves the snapshot matches that live.
+   `restore-drill.sh booking-prod`: its PASS proves the snapshot matches that live.
 3. **Forget every older snapshot of that instance**, and prune:
 
    ```bash
-   docker exec backup restic snapshots --host bpvps2 --tag booking-staging   # note the new id
-   docker exec backup restic forget --host bpvps2 --tag booking-staging --group-by host,tags \
+   docker exec backup restic snapshots --host bpvps2 --tag booking-prod   # note the new id
+   docker exec backup restic forget --host bpvps2 --tag booking-prod --group-by host,tags \
      --keep-last 1 --dry-run                                                  # read the list
-   docker exec backup restic forget --host bpvps2 --tag booking-staging --group-by host,tags \
+   docker exec backup restic forget --host bpvps2 --tag booking-prod --group-by host,tags \
      --keep-last 1 --prune
    ```
 
    `--group-by host,tags` is the nightly job's grouping; without it restic groups by path too,
-   and a snapshot with a different path would survive as its own group. Repeat steps 2–3 for
-   **`booking-prod`** if the tenant was ever on it.
+   and a snapshot with a different path would survive as its own group. Staging has no
+   snapshots: delete the tenant in its live database and it is gone.
 
    **This deletes all restore history for that instance**, every studio's, not just the
    leaver's. From here the only restorable point is step 2. That is the cost, and why it is a
